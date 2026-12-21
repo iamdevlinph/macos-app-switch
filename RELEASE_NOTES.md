@@ -1,3 +1,4 @@
-- Install QuickSwitch from the new **DMG** on Apple silicon or Intel Macs running macOS 14 or later. Open the disk image, drag **QuickSwitch** onto **Applications**, eject the disk image, then launch QuickSwitch from Applications.
-- To update, quit QuickSwitch first and choose **Replace** when prompted. Your saved shortcuts stay in place.
-- The ZIP remains available. Both downloads contain the same ad hoc signed app without Apple notarization.
+- See the destination app’s icon at the center of the screen when using a Dock or manual shortcut. It disappears after 0.6 seconds without taking keyboard focus or blocking clicks.
+- Switch again to replace the preview immediately. Hiding the active app clears it. QuickSwitch also respects Reduce Motion.
+- Look for the new overlapping tiles with an ⌥ symbol in the menu bar. The icon adapts to light and dark backgrounds.
+- To update, quit QuickSwitch, open **QuickSwitch-0.2.0.dmg**, and drag QuickSwitch onto **Applications**. Choose **Replace** and reopen the app. This private build remains ad hoc signed without Apple notarization.

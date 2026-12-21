@@ -15,6 +15,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
     @Published private(set) var notice: String?
 
     private let hotKeys = HotKeys()
+    private let preview = SwitchPreview()
+    private var latestRequest = UUID()
     private var targets: [KeyChord: ShortcutPlan.Target] = [:]
     private var failed = Set<KeyChord>()
     private var dockUnavailable = false
@@ -69,6 +71,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
 
     func applicationWillTerminate(_ notification: Notification) {
         timer?.invalidate()
+        preview.dismiss()
         if let monitor { NSEvent.removeMonitor(monitor) }
         hotKeys.shutdown()
         NSWorkspace.shared.notificationCenter.removeObserver(self)
@@ -146,8 +149,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
             ? "Can’t read the Dock order. Retrying automatically." : nil
         notice = actionNotice ?? registrationNotice ?? dockMessage ?? loginMessage
         statusItem?.button?.toolTip = notice ?? "QuickSwitch"
-        let icon = notice == nil ? "keyboard" : "exclamationmark.triangle"
-        statusItem?.button?.image = NSImage(systemSymbolName: icon, accessibilityDescription: "QuickSwitch")
+        statusItem?.button?.image = notice == nil ? MenuBarIcon.normal : MenuBarIcon.warning
     }
 
     @objc private func tick(_ timer: Timer) { refresh() }
@@ -194,6 +196,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
         // Read again on press so a new Dock order takes effect between polls.
         if ShortcutPlan.digits.contains(Int(key.code)) { refresh() }
         guard let target = targets[key] else { return }
+        let request = UUID()
+        latestRequest = request
         actionNotice = nil
         let workspace = NSWorkspace.shared
         var url = target.url
@@ -205,19 +209,28 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
         if let front = workspace.frontmostApplication, let activeURL = front.bundleURL,
            activeURL.resolvingSymlinksInPath().path == url.resolvingSymlinksInPath().path ||
            (front.bundleIdentifier != nil && front.bundleIdentifier == (target.bundleID ?? Bundle(url: url)?.bundleIdentifier)) {
+            preview.dismiss()
             if !front.hide() { actionNotice = "Couldn’t hide \(url.lastPathComponent)." }
             updateNotice()
             return
         }
         updateNotice()
+        if FileManager.default.fileExists(atPath: url.path) {
+            preview.show(for: url)
+        } else {
+            preview.dismiss()
+        }
         let config = NSWorkspace.OpenConfiguration()
         config.activates = true
         let name = url.lastPathComponent
         workspace.openApplication(at: url, configuration: config) { [weak self] _, error in
             guard let error else { return }
             DispatchQueue.main.async { [weak self] in
-                self?.actionNotice = "Couldn’t open \(name). \(error.localizedDescription)"
-                self?.updateNotice()
+                // A slow, failed launch must not dismiss a later app's preview.
+                guard let self, self.latestRequest == request else { return }
+                self.preview.dismiss()
+                self.actionNotice = "Couldn’t open \(name). \(error.localizedDescription)"
+                self.updateNotice()
             }
         }
     }
@@ -276,11 +289,12 @@ extension AppController {
         recordingID = id
         hotKeys.sync([])
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            MainActor.assumeIsolated {
-                guard let self, self.recordingID == id else { return event }
+            let consumed = MainActor.assumeIsolated {
+                guard let self, self.recordingID == id else { return false }
                 if !event.isARepeat { self.capture(event, for: id) }
-                return nil
+                return true
             }
+            return consumed ? nil : event
         }
         if monitor == nil {
             cancelRecording()

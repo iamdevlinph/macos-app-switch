@@ -12,9 +12,9 @@ QuickSwitch opens, switches to, or hides Mac apps using keyboard shortcuts. It r
 4. Eject **QuickSwitch** in Finder and open **QuickSwitch** from Applications.
 5. Try **⌥1** and press it again to hide the app. Enable **Start at login** if desired. If macOS asks for approval, check **System Settings → General → Login Items**.
 
-The DMG and optional ZIP contain the same ad hoc signed app. This private build has no Apple notarization. If macOS can’t verify the developer, see [Apple’s guidance on opening apps safely](https://support.apple.com/102445) or review the source and build locally. Stop if macOS reports damage or malware.
+The DMG and optional ZIP contain the same ad hoc signed app. This private build has no Apple notarization. If macOS can’t verify the developer, first confirm you downloaded the expected release from this repository. If you trust the app and know it hasn't been modified, try opening it once, then go to **System Settings → Privacy & Security → Open Anyway** and confirm. macOS saves the exception for that copy. You can also review the source and [build locally](#build-on-a-mac). Stop if macOS reports damage or malware. See [Apple’s guidance on opening apps safely](https://support.apple.com/102445).
 
-Closing the window keeps shortcuts active. Use the keyboard icon in the menu bar to return to settings. If you hide that icon, open QuickSwitch again from Finder or Spotlight.
+Closing the window keeps shortcuts active. Use the overlapping tiles marked ⌥ in the menu bar to return to settings. A warning triangle appears when something needs attention. If you hide that icon, open QuickSwitch again from Finder or Spotlight.
 
 ## Shortcuts
 
@@ -23,6 +23,8 @@ Closing the window keeps shortcuts active. Use the keyboard icon in the menu bar
 | Automatic | ⌥1–⌥9 and ⌥0 select the first ten pinned apps after Finder. Drag Dock icons to rearrange assignments. Spacers, recent apps and unpinned running apps do not count. |
 | Modifier buttons | Select a combination of Shift, Control, Option and Command. Deselect all four to disable automatic shortcuts. |
 | Manual | Finder starts with ⌥E. Use **+** to choose an app, press a modifier and a key, or press Esc to cancel. Click a shortcut to change it, **×** to clear it or **−** to remove the selected row. |
+
+A small preview at the center of the screen shows the destination app’s icon for about 0.6 seconds when you open or switch apps. Pressing another shortcut replaces the icon immediately. The preview ignores clicks and keeps keyboard focus with your apps. It skips the fade when Reduce Motion is on. Hiding the active app clears the preview.
 
 Both tabs work together. A manual assignment wins if it matches a Dock shortcut. The preview strikes through the overridden position. Keys follow their physical positions, so switching layouts can change the character printed by a key. Clear ⌥E if you use it to type accents.
 
@@ -42,7 +44,7 @@ bash scripts/package.sh
 open "dist/QuickSwitch-$(cat VERSION).dmg"
 ```
 
-The script builds both architectures and signs the app locally. It verifies the ZIP, mounts the DMG read-only, checks the Applications link and copies the app into a temporary folder. After ejecting, it verifies the copy’s signature, version, architectures and executable bytes. Run the bundled app to test login behavior. For a manual check, pin two apps and swap them, try a duplicate shortcut, quit and reopen with the menu icon hidden, then test your shortcuts after waking the Mac.
+The script builds both architectures and signs the app locally. It verifies the ZIP, mounts the DMG read-only, checks the Applications link and copies the app into a temporary folder. After ejecting, it verifies the copy’s signature, version, architectures and executable bytes. Run the bundled app to test login behavior. For a manual check, pin two apps and swap them, try a duplicate shortcut, quit and reopen with the menu icon hidden, then test your shortcuts after waking the Mac. Switch quickly between a Dock app and a manual shortcut. Check that only the latest icon remains and that you can type in the destination app while it is visible.
 
 ## Release
 

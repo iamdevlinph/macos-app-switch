@@ -56,13 +56,13 @@ struct SettingsView: View {
             GroupBox {
                 VStack(spacing: 8) {
                     Toggle(isOn: Binding(
-                        get: { controller.launchAtLogin }, set: controller.setLaunchAtLogin
+                        get: { controller.launchAtLogin }, set: { controller.setLaunchAtLogin($0) }
                     )) {
                         Text("Start at login").frame(maxWidth: .infinity, alignment: .leading)
                     }
                     Divider()
                     Toggle(isOn: Binding(
-                        get: { controller.showMenuBarIcon }, set: controller.setShowMenuBarIcon
+                        get: { controller.showMenuBarIcon }, set: { controller.setShowMenuBarIcon($0) }
                     )) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Show menu bar icon")
