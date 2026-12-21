@@ -1,0 +1,5 @@
+- Press ⌥1 through ⌥9 and ⌥0 to open your first ten pinned Dock apps. Reordering them updates your shortcuts.
+- Pick a different modifier combination or assign individual shortcuts on the Manual tab. Finder starts with ⌥E.
+- Press an app’s shortcut again while it’s in front to hide it.
+- Choose whether QuickSwitch starts at login and appears in the menu bar. Unavailable shortcuts are flagged and retried.
+- Download the ZIP for Apple silicon and Intel Macs running macOS 14 or later. Move QuickSwitch to Applications and quit Snap before testing. This build is ad hoc signed and has no Apple notarization.

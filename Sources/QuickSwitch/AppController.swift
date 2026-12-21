@@ -1,0 +1,320 @@
+import AppKit
+import Carbon
+import ServiceManagement
+import SwiftUI
+import UniformTypeIdentifiers
+
+@MainActor
+final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, ObservableObject {
+    @Published private(set) var modifiers: Modifiers = .option
+    @Published private(set) var launchAtLogin = false
+    @Published private(set) var showMenuBarIcon = true
+    @Published private(set) var dockApps: [URL] = []
+    @Published private(set) var bindings: [AppBinding] = []
+    @Published private(set) var recordingID: UUID?
+    @Published private(set) var notice: String?
+
+    private let hotKeys = HotKeys()
+    private var targets: [KeyChord: ShortcutPlan.Target] = [:]
+    private var failed = Set<KeyChord>()
+    private var dockUnavailable = false
+    private var registrationNotice: String?
+    private var actionNotice: String?
+    private var statusItem: NSStatusItem?
+    private var window: NSWindow?
+    private var monitor: Any?
+    private var timer: Timer?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let defaults = UserDefaults.standard
+        defaults.register(defaults: ["showMenuBarIcon": true, "modifiers": Int(Modifiers.option.rawValue)])
+        modifiers = Modifiers(rawValue: UInt32(truncatingIfNeeded: defaults.integer(forKey: "modifiers")))
+            .intersection([.control, .option, .shift, .command])
+        showMenuBarIcon = defaults.bool(forKey: "showMenuBarIcon")
+        if let data = defaults.data(forKey: "bindings") {
+            do {
+                bindings = try JSONDecoder().decode([AppBinding].self, from: data)
+            } catch {
+                actionNotice = "Couldn’t read your manual shortcuts. Check your settings before making changes."
+            }
+        } else {
+            bindings = [.finder]
+        }
+        hotKeys.onPress = { [weak self] key in self?.trigger(key) }
+        updateMenu()
+        updateLoginStatus()
+        refresh(reset: true)
+
+        let center = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.didWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification] {
+            center.addObserver(self, selector: #selector(recover), name: name, object: nil)
+        }
+        NotificationCenter.default.addObserver(self, selector: #selector(recover),
+            name: NSTextInputContext.keyboardSelectionDidChangeNotification, object: nil)
+
+        let poll = Timer(timeInterval: 5, target: self, selector: #selector(tick), userInfo: nil, repeats: true)
+        poll.tolerance = 1
+        RunLoop.main.add(poll, forMode: .common)
+        timer = poll
+
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        let login = event?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue
+        if login != OSType(keyAELaunchedAsLogInItem) { showSettings() }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        showSettings()
+        return true
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        timer?.invalidate()
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        hotKeys.shutdown()
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
+        NotificationCenter.default.removeObserver(self)
+    }
+
+    func applicationDidResignActive(_ notification: Notification) { cancelRecording() }
+    func applicationDidBecomeActive(_ notification: Notification) { updateLoginStatus() }
+    func windowWillMiniaturize(_ notification: Notification) { cancelRecording() }
+    func windowDidResignKey(_ notification: Notification) { cancelRecording() }
+    func windowWillClose(_ notification: Notification) { cancelRecording() }
+
+    @objc private func showSettings() {
+        updateLoginStatus()
+        refresh()
+        if window == nil {
+            let view = NSHostingView(rootView: SettingsView(controller: self))
+            let settings = NSWindow(contentRect: NSRect(origin: .zero, size: view.fittingSize),
+                                    styleMask: [.titled, .closable, .miniaturizable],
+                                    backing: .buffered, defer: false)
+            settings.contentView = view
+            settings.title = "QuickSwitch"
+            settings.isReleasedWhenClosed = false
+            settings.delegate = self
+            settings.center()
+            window = settings
+        }
+        NSApp.activate()
+        if window?.isMiniaturized == true { window?.deminiaturize(nil) }
+        window?.makeKeyAndOrderFront(nil)
+    }
+
+    func setShowMenuBarIcon(_ visible: Bool) {
+        showMenuBarIcon = visible
+        UserDefaults.standard.set(visible, forKey: "showMenuBarIcon")
+        updateMenu()
+    }
+
+    private func updateMenu() {
+        if let statusItem { NSStatusBar.system.removeStatusItem(statusItem) }
+        statusItem = nil
+        guard showMenuBarIcon else { return }
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        let menu = NSMenu()
+        menu.addItem(withTitle: "QuickSwitch Settings…", action: #selector(showSettings), keyEquivalent: ",").target = self
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Quit QuickSwitch", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q").target = NSApp
+        item.menu = menu
+        statusItem = item
+        updateNotice()
+    }
+
+    func setLaunchAtLogin(_ enabled: Bool) {
+        actionNotice = nil
+        do {
+            if enabled { try SMAppService.mainApp.register() }
+            else { try SMAppService.mainApp.unregister() }
+        } catch {
+            actionNotice = "Couldn’t update login settings. \(error.localizedDescription)"
+        }
+        updateLoginStatus()
+        if SMAppService.mainApp.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
+    }
+
+    private func updateLoginStatus() {
+        let status = SMAppService.mainApp.status
+        launchAtLogin = status == .enabled || status == .requiresApproval
+        updateNotice()
+    }
+
+    private func updateNotice() {
+        let needsApproval = SMAppService.mainApp.status == .requiresApproval
+        let loginMessage = needsApproval ? "Allow QuickSwitch in System Settings → General → Login Items." : nil
+        let dockMessage = dockUnavailable && !modifiers.isEmpty
+            ? "Can’t read the Dock order. Retrying automatically." : nil
+        notice = actionNotice ?? registrationNotice ?? dockMessage ?? loginMessage
+        statusItem?.button?.toolTip = notice ?? "QuickSwitch"
+        let icon = notice == nil ? "keyboard" : "exclamationmark.triangle"
+        statusItem?.button?.image = NSImage(systemSymbolName: icon, accessibilityDescription: "QuickSwitch")
+    }
+
+    @objc private func tick(_ timer: Timer) { refresh() }
+    @objc private func recover(_ notification: Notification) { refresh(reset: true) }
+
+    private func refresh(reset: Bool = false) {
+        let snapshot: [URL]? = modifiers.isEmpty ? [] : DockReader.read()
+        let changed = snapshot.map { $0 != dockApps } ?? false
+        let unavailable = snapshot == nil
+        let availabilityChanged = unavailable != dockUnavailable
+        dockUnavailable = unavailable
+        if changed, let snapshot { dockApps = snapshot }
+        if reset || changed || availabilityChanged || !failed.isEmpty {
+            syncKeys(reset: reset)
+        }
+    }
+
+    private func syncKeys(reset: Bool = false) {
+        guard recordingID == nil else { return }
+        let plan = ShortcutPlan(dock: dockApps, modifiers: modifiers, manual: bindings)
+        targets = plan.targets
+        failed = hotKeys.sync(Set(targets.keys), reset: reset)
+        let keys = failed.compactMap { targets[$0]?.shortcut.display }.sorted().joined(separator: ", ")
+        if !failed.isEmpty {
+            registrationNotice = "Unavailable shortcuts (\(keys)). Quit Snap or change conflicting shortcuts. Retrying automatically."
+        } else if !plan.overrides.isEmpty {
+            registrationNotice = "Manual shortcuts take priority over Dock positions for \(plan.overrides.joined(separator: ", "))."
+        } else {
+            registrationNotice = nil
+        }
+        updateNotice()
+    }
+
+    func toggleModifier(_ modifier: Modifiers) {
+        actionNotice = nil
+        modifiers.formSymmetricDifference(modifier)
+        UserDefaults.standard.set(Int(modifiers.rawValue), forKey: "modifiers")
+        refresh()
+        syncKeys()
+    }
+
+    private func trigger(_ key: KeyChord) {
+        guard recordingID == nil else { return }
+        // Read again on press so a new Dock order takes effect between polls.
+        if ShortcutPlan.digits.contains(Int(key.code)) { refresh() }
+        guard let target = targets[key] else { return }
+        actionNotice = nil
+        let workspace = NSWorkspace.shared
+        var url = target.url
+        if !FileManager.default.fileExists(atPath: url.path),
+           let id = target.bundleID, let relocated = workspace.urlForApplication(withBundleIdentifier: id) {
+            url = relocated
+        }
+        guard url.isFileURL, url.pathExtension.lowercased() == "app" else { return }
+        if let front = workspace.frontmostApplication, let activeURL = front.bundleURL,
+           activeURL.resolvingSymlinksInPath().path == url.resolvingSymlinksInPath().path ||
+           (front.bundleIdentifier != nil && front.bundleIdentifier == (target.bundleID ?? Bundle(url: url)?.bundleIdentifier)) {
+            if !front.hide() { actionNotice = "Couldn’t hide \(url.lastPathComponent)." }
+            updateNotice()
+            return
+        }
+        updateNotice()
+        let config = NSWorkspace.OpenConfiguration()
+        config.activates = true
+        let name = url.lastPathComponent
+        workspace.openApplication(at: url, configuration: config) { [weak self] _, error in
+            guard let error else { return }
+            DispatchQueue.main.async { [weak self] in
+                self?.actionNotice = "Couldn’t open \(name). \(error.localizedDescription)"
+                self?.updateNotice()
+            }
+        }
+    }
+}
+
+extension AppController {
+    func addApp() {
+        cancelRecording()
+        let picker = NSOpenPanel()
+        picker.allowedContentTypes = [.applicationBundle]
+        picker.directoryURL = URL(fileURLWithPath: "/Applications", isDirectory: true)
+        picker.prompt = "Add"
+        picker.canChooseDirectories = false
+        picker.allowsMultipleSelection = false
+        guard picker.runModal() == .OK, let url = picker.url else { return }
+        guard !bindings.contains(where: { $0.url.standardizedFileURL.path == url.standardizedFileURL.path }) else {
+            actionNotice = "That app is already on the Manual tab."
+            updateNotice()
+            return
+        }
+        let app = AppBinding(url: url)
+        bindings.append(app)
+        bindings.sort { $0.url.lastPathComponent.localizedStandardCompare($1.url.lastPathComponent) == .orderedAscending }
+        saveBindings()
+        record(app.id)
+    }
+
+    func removeApp(_ id: UUID) {
+        cancelRecording()
+        bindings.removeAll { $0.id == id }
+        saveBindings()
+    }
+
+    func clearShortcut(_ id: UUID) {
+        cancelRecording()
+        guard let index = bindings.firstIndex(where: { $0.id == id }) else { return }
+        bindings[index].shortcut = nil
+        saveBindings()
+    }
+
+    private func saveBindings() {
+        actionNotice = nil
+        do {
+            UserDefaults.standard.set(try JSONEncoder().encode(bindings), forKey: "bindings")
+        } catch {
+            actionNotice = "Couldn’t save manual shortcuts."
+        }
+        syncKeys()
+    }
+
+    func record(_ id: UUID) {
+        cancelRecording()
+        actionNotice = nil
+        registrationNotice = nil
+        updateNotice()
+        recordingID = id
+        hotKeys.sync([])
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            MainActor.assumeIsolated {
+                guard let self, self.recordingID == id else { return event }
+                if !event.isARepeat { self.capture(event, for: id) }
+                return nil
+            }
+        }
+        if monitor == nil {
+            cancelRecording()
+            actionNotice = "Couldn’t start the shortcut recorder."
+            updateNotice()
+        }
+    }
+
+    func cancelRecording() {
+        guard recordingID != nil else { return }
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        recordingID = nil
+        actionNotice = nil
+        syncKeys()
+    }
+
+    private func capture(_ event: NSEvent, for id: UUID) {
+        guard Int(event.keyCode) != kVK_Escape, let index = bindings.firstIndex(where: { $0.id == id }) else {
+            cancelRecording()
+            return
+        }
+        guard let shortcut = Shortcut(event: event) else {
+            actionNotice = "Use a modifier with a key, or press Esc to cancel."
+            updateNotice()
+            return
+        }
+        if let other = bindings.first(where: { $0.id != id && $0.shortcut?.chord == shortcut.chord }) {
+            actionNotice = "\(shortcut.display) already opens \(other.url.deletingPathExtension().lastPathComponent). Choose another shortcut."
+            updateNotice()
+            return
+        }
+        bindings[index].shortcut = shortcut
+        cancelRecording()
+        saveBindings()
+    }
+}
