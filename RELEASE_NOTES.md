@@ -1,5 +1,3 @@
-- Press ⌥1 through ⌥9 and ⌥0 to open your first ten pinned Dock apps. Reordering them updates your shortcuts.
-- Pick a different modifier combination or assign individual shortcuts on the Manual tab. Finder starts with ⌥E.
-- Press an app’s shortcut again while it’s in front to hide it.
-- Choose whether QuickSwitch starts at login and appears in the menu bar. Unavailable shortcuts are flagged and retried.
-- Download the ZIP for Apple silicon and Intel Macs running macOS 14 or later. Move QuickSwitch to Applications and quit Snap before testing. This build is ad hoc signed and has no Apple notarization.
+- Install QuickSwitch from the new **DMG** on Apple silicon or Intel Macs running macOS 14 or later. Open the disk image, drag **QuickSwitch** onto **Applications**, eject the disk image, then launch QuickSwitch from Applications.
+- To update, quit QuickSwitch first and choose **Replace** when prompted. Your saved shortcuts stay in place.
+- The ZIP remains available. Both downloads contain the same ad hoc signed app without Apple notarization.

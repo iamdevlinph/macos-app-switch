@@ -41,7 +41,7 @@ jobs:
           python3 .agents/skills/quickswitch-release/test_release.py
           swift test
 
-      - name: Build and verify the universal app
+      - name: Build and verify the DMG and ZIP
         run: bash scripts/package.sh
 
       - name: Publish and check the GitHub release
@@ -50,21 +50,29 @@ jobs:
         run: |
           set -euo pipefail
           tag="v$VERSION"
+          image="QuickSwitch-$VERSION.dmg"
           archive="QuickSwitch-$VERSION.zip"
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
-          gh release create "$tag" "dist/$archive" --repo "$GITHUB_REPOSITORY" \
+          gh release create "$tag" "dist/$image" "dist/$archive" --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --title "$tag" --notes-file RELEASE_NOTES.md
           gh release view "$tag" --repo "$GITHUB_REPOSITORY" \
             --json tagName,isDraft,body,assets,url > "$RUNNER_TEMP/release.json"
-          python3 - "$RUNNER_TEMP/release.json" "$tag" "$archive" <<'PY'
+          python3 - "$RUNNER_TEMP/release.json" "$tag" "$image" "$archive" <<'PY'
           import json, sys
           from pathlib import Path
-          path, tag, archive = sys.argv[1:]
+          path, tag, *files = sys.argv[1:]
           release = json.loads(Path(path).read_text())
           assert release["tagName"] == tag and not release["isDraft"]
           assert release["body"].strip() == Path("RELEASE_NOTES.md").read_text().strip()
-          assert any(a["name"] == archive and a["size"] == (Path("dist") / archive).stat().st_size
-                     for a in release["assets"])
-          print("Verified release notes and ZIP at", release["url"])
+          assets = {a["name"]: a["size"] for a in release["assets"]}
+          for filename in files:
+              assert assets.get(filename) == (Path("dist") / filename).stat().st_size > 0, filename
+          print("Verified release notes and assets at", release["url"])
           PY
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" \
+            --pattern "$image" --pattern "$archive" --dir "$RUNNER_TEMP/download"
+          for file in "$image" "$archive"; do
+            cmp "dist/$file" "$RUNNER_TEMP/download/$file"
+            echo "Verified downloaded $file"
+          done
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)" = "$GITHUB_SHA"

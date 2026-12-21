@@ -17,9 +17,9 @@ Run commands from the repository root. Preparing a release does not authorize pu
    python3 .agents/skills/quickswitch-release/bump.py patch --notes-file /tmp/quickswitch-notes.md
    ```
 
-   The helper writes `VERSION` and `RELEASE_NOTES.md` locally. It checks `HEAD:VERSION` and the latest version tag, rejects conflicting edits and avoids double bumps when rerun. The script does not stage, commit, tag, push or publish. The app bundle, ZIP and tag all derive from `VERSION`.
+   The helper writes `VERSION` and `RELEASE_NOTES.md` locally. It checks `HEAD:VERSION` and the latest version tag, rejects conflicting edits and avoids double bumps when rerun. The script does not stage, commit, tag, push or publish. The app bundle, DMG, ZIP and tag all derive from `VERSION`.
 
-4. Review both files, update the README for changed behavior and run the checks below. Check the app and archive locally on macOS when available. Report any missing local verification. The final workflow performs the macOS tests and packaging.
+4. Review both files, update the README for changed behavior and run the checks below. Check the DMG and ZIP locally on macOS when available. The packaging script verifies a copy of the app after ejecting the image. Report any missing local verification. The final workflow performs the macOS tests and packaging.
 
    ```sh
    python3 .agents/skills/quickswitch-release/test_release.py
@@ -33,6 +33,6 @@ Run commands from the repository root. Preparing a release does not authorize pu
 
 Add `[skip ci]` to every non-release commit. Push those commits separately before the release. Only the final push to `main` should change `VERSION`. Omit the skip marker from the release commit. Include the notes and all intended changes in that push. Recheck the remote branch and respect repository protections. Do not push a tag, start a second run or upload an Actions artifact.
 
-Monitor `.github/workflows/release.yml`. Verify the published `vX.Y.Z` tag resolves to the intended commit, the GitHub Releases body matches `RELEASE_NOTES.md` and `QuickSwitch-X.Y.Z.zip` is attached. Report the release URL, commit, checks and any remaining issue.
+Monitor `.github/workflows/release.yml`. Verify the published `vX.Y.Z` tag resolves to the intended commit, the GitHub Releases body matches `RELEASE_NOTES.md` and both `QuickSwitch-X.Y.Z.dmg` and `QuickSwitch-X.Y.Z.zip` are attached. Confirm the workflow compared the downloaded files with the local build. Link the DMG first. Report the release URL, commit, checks and any remaining issue.
 
 If the build failed before publication, fix the cause and keep the same version. A correction that leaves `VERSION` unchanged needs one manual workflow dispatch on `main` after the final fix. Check that no run is active and that the release is still unpublished first. If the tag already exists at another commit or a draft was left behind, reconcile that state before retrying. Never overwrite a published release.

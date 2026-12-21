@@ -7,7 +7,16 @@ version=$(cat VERSION)
 
 mkdir -p dist
 stage=$(mktemp -d "$PWD/dist/build.XXXXXXXX")
-trap 'rm -rf "$stage"' EXIT
+mount="$stage/mounted"
+mounted=0
+cleanup() {
+    # Detach before removing the temporary directory, including on a failed check.
+    if [[ "$mounted" == 1 ]]; then
+        hdiutil detach "$mount" || return 1
+    fi
+    rm -rf "$stage"
+}
+trap cleanup EXIT
 app="$stage/QuickSwitch.app"
 executable="$app/Contents/MacOS/QuickSwitch"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
@@ -30,17 +39,46 @@ for arch in arm64 x86_64; do
 done
 xcrun lipo -create "$stage/arm64" "$stage/x86_64" -output "$executable"
 chmod 755 "$executable"
-xcrun lipo "$executable" -verify_arch arm64 x86_64
 codesign --force --sign - --timestamp=none "$app"
-codesign --verify --strict --all-architectures --verbose=2 "$app"
+
+verify_app() {
+    local bundle="$1"
+    local binary="$bundle/Contents/MacOS/QuickSwitch"
+    local info="$bundle/Contents/Info.plist"
+    test -x "$binary"
+    test "$(plutil -extract CFBundleIdentifier raw "$info")" = "ph.devlin.QuickSwitch"
+    test "$(plutil -extract CFBundleShortVersionString raw "$info")" = "$version"
+    xcrun lipo "$binary" -verify_arch arm64 x86_64
+    codesign --verify --strict --all-architectures "$bundle"
+}
+verify_app "$app"
 
 archive="QuickSwitch-$version.zip"
 ditto -c -k --keepParent "$app" "$stage/$archive"
 ditto -x -k "$stage/$archive" "$stage/check"
-checked="$stage/check/QuickSwitch.app"
-test -x "$checked/Contents/MacOS/QuickSwitch"
-test "$(plutil -extract CFBundleShortVersionString raw "$checked/Contents/Info.plist")" = "$version"
-codesign --verify --strict --all-architectures "$checked"
-# Keep local installs outside the build output. Only the versioned ZIP is distributed.
-mv -f "$stage/$archive" "dist/$archive"
-echo "Created dist/$archive"
+verify_app "$stage/check/QuickSwitch.app"
+
+# Package the same signed bundle with a Finder drop target. No install scripts.
+image="QuickSwitch-$version.dmg"
+mkdir "$stage/payload" "$mount" "$stage/Applications"
+ditto "$app" "$stage/payload/QuickSwitch.app"
+ln -s /Applications "$stage/payload/Applications"
+hdiutil create -volname QuickSwitch -fs HFS+ -format UDZO \
+    -srcfolder "$stage/payload" "$stage/$image"
+hdiutil verify "$stage/$image"
+hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$stage/$image"
+mounted=1
+test "$(readlink "$mount/Applications")" = "/Applications"
+verify_app "$mount/QuickSwitch.app"
+
+# Simulate the Finder copy without modifying the runner's /Applications.
+installed="$stage/Applications/QuickSwitch.app"
+ditto "$mount/QuickSwitch.app" "$installed"
+hdiutil detach "$mount"
+mounted=0
+verify_app "$installed"
+cmp "$executable" "$installed/Contents/MacOS/QuickSwitch"
+echo "Verified DMG, Applications link, and installed copy after ejecting."
+
+mv -f "$stage/$image" "$stage/$archive" dist/
+shasum -a 256 "dist/$image" "dist/$archive"

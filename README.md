@@ -6,10 +6,13 @@ QuickSwitch opens, switches to, or hides Mac apps using keyboard shortcuts. It r
 
 ## Install
 
-1. Quit Snap and disable its login item to avoid competing for the same shortcuts.
-2. Download the **QuickSwitch** ZIP from [the latest release](https://github.com/iamdevlinph/macos-app-switch/releases/latest). Extract it and move **QuickSwitch.app** to Applications.
-3. Open the app. The private build is ad hoc signed and has no Apple notarization. If macOS blocks the download, review the source and use the local build instructions below.
-4. Check the Dock preview, try **⌥1** and press it again to hide the app. Turn on **Start at login** if desired. If macOS asks for approval, check **System Settings → General → Login Items**.
+1. Quit Snap and any running copy of QuickSwitch. If Snap starts at login, turn that off so it won’t claim the same shortcuts.
+2. Download **QuickSwitch-X.Y.Z.dmg** from [the latest release](https://github.com/iamdevlinph/macos-app-switch/releases/latest) and open it.
+3. Drag **QuickSwitch.app** onto **Applications** in the disk image. When updating, choose **Replace** to update the existing app. Your shortcuts are stored separately.
+4. Eject **QuickSwitch** in Finder and open **QuickSwitch** from Applications.
+5. Try **⌥1** and press it again to hide the app. Enable **Start at login** if desired. If macOS asks for approval, check **System Settings → General → Login Items**.
+
+The DMG and optional ZIP contain the same ad hoc signed app. This private build has no Apple notarization. If macOS can’t verify the developer, see [Apple’s guidance on opening apps safely](https://support.apple.com/102445) or review the source and build locally. Stop if macOS reports damage or malware.
 
 Closing the window keeps shortcuts active. Use the keyboard icon in the menu bar to return to settings. If you hide that icon, open QuickSwitch again from Finder or Spotlight.
 
@@ -36,13 +39,13 @@ Install Xcode 16 or newer and select its command-line tools. From the repository
 ```sh
 swift test
 bash scripts/package.sh
-open "dist/QuickSwitch-$(cat VERSION).zip"
+open "dist/QuickSwitch-$(cat VERSION).dmg"
 ```
 
-The script builds both architectures, assembles the app, signs it locally and verifies the extracted ZIP. Run the bundled app to test login behavior. For a manual check, pin two apps and swap them, try a duplicate shortcut, quit and reopen with the menu icon hidden, then test your shortcuts after waking the Mac.
+The script builds both architectures and signs the app locally. It verifies the ZIP, mounts the DMG read-only, checks the Applications link and copies the app into a temporary folder. After ejecting, it verifies the copy’s signature, version, architectures and executable bytes. Run the bundled app to test login behavior. For a manual check, pin two apps and swap them, try a duplicate shortcut, quit and reopen with the menu icon hidden, then test your shortcuts after waking the Mac.
 
 ## Release
 
 Use the [QuickSwitch release skill](.agents/skills/quickswitch-release/SKILL.md) to review changes, update `VERSION`, and replace `RELEASE_NOTES.md` with the bullets for that version. The [release workflow](.github/workflows/release.yml) uses that file as the GitHub Releases description.
 
-Put `[skip ci]` on every non-release commit and push those commits separately. The final push to `main` changing `VERSION` runs one macOS job. It runs tests, builds a universal ZIP and attaches it directly to the release for the tested commit. No Actions artifact upload or cache is configured. A manual run on `main` is available for retrying an unpublished version.
+Put `[skip ci]` on every non-release commit and push those commits separately. The final push to `main` changing `VERSION` runs one macOS job. It runs tests, publishes the DMG and ZIP directly to GitHub Releases for the tested commit and compares both downloads with the local files. No Actions artifact upload or cache is configured. A manual run on `main` is available for retrying an unpublished version.
