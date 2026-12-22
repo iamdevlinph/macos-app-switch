@@ -86,6 +86,29 @@ struct SettingsView: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    Divider()
+                    Toggle(isOn: Binding(
+                        get: { controller.cycleWindows }, set: { controller.setCycleWindows($0) }
+                    )) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Cycle through application windows")
+                            Text("Applies to both Dock and manual shortcuts.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    if controller.cycleWindows && !controller.hasAccessibilityAccess {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Allow QuickSwitch to bring windows to the front. Until then, pressing again hides the app.")
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Link("Open Accessibility Settings",
+                                 destination: URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+                        }
+                        .font(.callout)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                     if controller.updatesConfigured {
                         Divider()
                         HStack(spacing: 10) {
@@ -123,7 +146,10 @@ struct SettingsView: View {
                             .foregroundStyle(.secondary)
                     } else {
                         let keys = controller.modifiers.symbols
-                        Text("\(keys)1 opens the first pinned app after Finder and \(keys)2 opens the second. Press again to hide the active app.")
+                        let repeatHint = controller.hasAccessibilityAccess
+                            ? "Press again to cycle through windows or hide a single-window app."
+                            : "Press again to hide the active app."
+                        Text("\(keys)1 opens the first pinned app after Finder and \(keys)2 opens the second. \(repeatHint)")
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -185,9 +211,10 @@ struct SettingsView: View {
                 .disabled(selection == nil)
                 .help("Remove selected application")
                 Spacer()
-                Text(controller.recordingID == nil
-                     ? "Manual and Dock shortcuts work together."
-                     : "Press a shortcut or Esc to cancel.")
+                let hint = controller.hasAccessibilityAccess
+                    ? "Press again to cycle through windows."
+                    : "Manual and Dock shortcuts work together."
+                Text(controller.recordingID == nil ? hint : "Press a shortcut or Esc to cancel.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }

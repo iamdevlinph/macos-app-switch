@@ -17,6 +17,18 @@ final class ShortcutTests: XCTestCase {
         XCTAssertEqual(Set(plan.targets.values.map(\.url)), Set(dock.prefix(10)))
     }
 
+    func testDockAndManualShortcutsShareTheActiveWindowPolicy() throws {
+        let manual = Shortcut(code: kVK_ANSI_E, modifiers: .option, label: "E")
+        let plan = ShortcutPlan(dock: dock, modifiers: .option,
+                                manual: [AppBinding(url: dock[0], shortcut: manual)])
+        for chord in [optionOne.chord, manual.chord] {
+            let target = try XCTUnwrap(plan.targets[chord])
+            XCTAssertEqual(target.action(frontURL: dock[1], frontBundleID: nil, canCycle: true), .open)
+            XCTAssertEqual(target.action(frontURL: dock[0], frontBundleID: nil, canCycle: false), .hide)
+            XCTAssertEqual(target.action(frontURL: dock[0], frontBundleID: nil, canCycle: true), .cycle)
+        }
+    }
+
     func testReorderPreservesChordsAndChangesTargets() {
         let first = ShortcutPlan(dock: [dock[0], dock[1]], modifiers: .option, manual: [])
         let moved = ShortcutPlan(dock: [dock[1], dock[0]], modifiers: .option, manual: [])

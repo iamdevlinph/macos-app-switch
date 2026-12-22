@@ -1,4 +1,3 @@
-- Install this version once from the DMG if you’re on v0.2.0 or earlier. Choose **Replace** in Applications to keep your shortcuts.
-- QuickSwitch now checks for signed updates daily and installs them automatically when you quit. Use **Check for Updates…** in the menu bar or turn off **Automatic updates** in Settings.
-- The Automatic tab is more compact. It follows your Dock order without listing every app. You can still edit individual shortcuts in Manual.
-- Open **About** to visit QuickSwitch on GitHub.
+- Turn on **Cycle through application windows** in **Settings → Automatic** to use the same shortcut to move between windows. It works with both Dock and manual shortcuts and is off by default.
+- When prompted, allow QuickSwitch in **System Settings → Privacy & Security → Accessibility**. Without permission, pressing again still hides the app.
+- Try it with two browser windows. Each press moves to the next window and wraps around, skipping minimized windows. With only one window, pressing again hides the app.

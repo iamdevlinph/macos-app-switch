@@ -2,7 +2,7 @@
 
 # QuickSwitch
 
-QuickSwitch opens, switches to, or hides Mac apps using keyboard shortcuts. It runs in the menu bar on macOS 14 or later, on Apple silicon and Intel. The app uses SwiftUI and AppKit, with [Sparkle](https://sparkle-project.org/) for updates.
+QuickSwitch lets you open Mac apps, switch between their windows and hide them with keyboard shortcuts. It runs in the menu bar on macOS 14 or later, on Apple silicon and Intel. The app uses SwiftUI and AppKit, with [Sparkle](https://sparkle-project.org/) for updates.
 
 ## Why QuickSwitch?
 
@@ -49,6 +49,16 @@ Automatic and Manual shortcuts work together. When a manual assignment overrides
 Keys follow their physical positions, so switching layouts can change the character printed by a key. Clear ⌥E if you use it to type accents.
 
 QuickSwitch registers only assigned combinations globally. It captures a new shortcut locally while its recorder is open. It saves preferences on this Mac and has no telemetry. It reads the Dock’s undocumented `persistent-apps` preference without modifying it. When that preference is unreadable, it retains the last good order and shows a warning. Manual shortcuts still work.
+
+### Cycle through application windows
+
+By default, pressing an active app’s shortcut hides it. To cycle through its windows instead, turn on **Cycle through application windows** in **QuickSwitch Settings → Automatic**. This one switch applies to both Dock and manual shortcuts.
+
+Allow QuickSwitch in **System Settings → Privacy & Security → Accessibility** when prompted. QuickSwitch uses this permission to identify and raise the active app’s windows. It doesn’t read window titles or contents. Without permission, shortcuts keep their default behavior.
+
+For example, pin your browser immediately after Finder and open two separate browser windows. From another app, press **⌥1** to bring the browser forward, then tap **1** again while holding **⌥** to switch windows. Keep tapping to wrap around. A manual shortcut assigned to the browser works the same way.
+
+QuickSwitch cycles through standard windows the app exposes to macOS Accessibility. It skips minimized windows and leaves browser tabs alone. With one eligible window, pressing again still hides the app. Some apps and full-screen windows on other Spaces may limit which windows can come forward.
 
 ### If Option types a symbol
 

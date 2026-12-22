@@ -1,4 +1,5 @@
 import AppKit
+import ApplicationServices
 import Carbon
 import Combine
 import ServiceManagement
@@ -11,6 +12,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
     @Published private(set) var modifiers: Modifiers = .option
     @Published private(set) var launchAtLogin = false
     @Published private(set) var showMenuBarIcon = true
+    @Published private(set) var cycleWindows = false
+    @Published private(set) var hasAccessibilityAccess = false
     @Published private(set) var dockApps: [URL] = []
     @Published private(set) var bindings: [AppBinding] = []
     @Published private(set) var recordingID: UUID?
@@ -26,6 +29,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
 
     private let hotKeys = HotKeys()
     private let preview = SwitchPreview()
+    private var windowCycler: WindowCycler?
     private var latestRequest = UUID()
     private var targets: [KeyChord: ShortcutPlan.Target] = [:]
     private var failed = Set<KeyChord>()
@@ -52,6 +56,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
         modifiers = Modifiers(rawValue: UInt32(truncatingIfNeeded: defaults.integer(forKey: "modifiers")))
             .intersection([.control, .option, .shift, .command])
         showMenuBarIcon = defaults.bool(forKey: "showMenuBarIcon")
+        cycleWindows = defaults.bool(forKey: "cycleWindows")
+        refreshWindowAccess()
         if let data = defaults.data(forKey: "bindings") {
             do {
                 bindings = try JSONDecoder().decode([AppBinding].self, from: data)
@@ -111,7 +117,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
 
     func applicationDidResignActive(_ notification: Notification) { cancelRecording() }
     func applicationDidBecomeActive(_ notification: Notification) {
-        if !capturingSettings { updateLoginStatus() }
+        if !capturingSettings {
+            updateLoginStatus()
+            refreshWindowAccess()
+        }
     }
     func windowWillMiniaturize(_ notification: Notification) { cancelRecording() }
     func windowDidResignKey(_ notification: Notification) { cancelRecording() }
@@ -141,6 +150,29 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
         showMenuBarIcon = visible
         UserDefaults.standard.set(visible, forKey: "showMenuBarIcon")
         updateMenu()
+    }
+
+    func setCycleWindows(_ enabled: Bool) {
+        cycleWindows = enabled
+        UserDefaults.standard.set(enabled, forKey: "cycleWindows")
+        windowCycler = nil
+        actionNotice = nil
+        if enabled {
+            let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+            hasAccessibilityAccess = AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary)
+        } else {
+            hasAccessibilityAccess = false
+        }
+        updateNotice()
+    }
+
+    private func refreshWindowAccess() {
+        guard cycleWindows else { return }
+        let trusted = AXIsProcessTrusted()
+        if trusted != hasAccessibilityAccess {
+            hasAccessibilityAccess = trusted
+            windowCycler = nil
+        }
     }
 
     private func updateMenu() {
@@ -189,7 +221,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
         statusItem?.button?.image = notice == nil ? MenuBarIcon.normal : MenuBarIcon.warning
     }
 
-    @objc private func tick(_ timer: Timer) { refresh() }
+    @objc private func tick(_ timer: Timer) {
+        if window?.isVisible == true { refreshWindowAccess() }
+        refresh()
+    }
     @objc private func recover(_ notification: Notification) { refresh(reset: true) }
 
     private func refresh(reset: Bool = false) {
@@ -232,25 +267,33 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
         guard recordingID == nil else { return }
         // Read again on press so a new Dock order takes effect between polls.
         if ShortcutPlan.digits.contains(Int(key.code)) { refresh() }
-        guard let target = targets[key] else { return }
+        guard var target = targets[key] else { return }
         let request = UUID()
         latestRequest = request
         actionNotice = nil
         let workspace = NSWorkspace.shared
-        var url = target.url
-        if !FileManager.default.fileExists(atPath: url.path),
+        if !FileManager.default.fileExists(atPath: target.url.path),
            let id = target.bundleID, let relocated = workspace.urlForApplication(withBundleIdentifier: id) {
-            url = relocated
+            target.url = relocated
         }
+        let url = target.url
         guard url.isFileURL, url.pathExtension.lowercased() == "app" else { return }
-        if let front = workspace.frontmostApplication, let activeURL = front.bundleURL,
-           activeURL.resolvingSymlinksInPath().path == url.resolvingSymlinksInPath().path ||
-           (front.bundleIdentifier != nil && front.bundleIdentifier == (target.bundleID ?? Bundle(url: url)?.bundleIdentifier)) {
-            preview.dismiss()
-            if !front.hide() { actionNotice = "Couldn’t hide \(url.lastPathComponent)." }
-            updateNotice()
-            return
+        if let front = workspace.frontmostApplication {
+            refreshWindowAccess()
+            switch target.action(frontURL: front.bundleURL, frontBundleID: front.bundleIdentifier,
+                                 canCycle: cycleWindows && hasAccessibilityAccess) {
+            case .open: break
+            case .hide:
+                preview.dismiss()
+                hide(front)
+                return
+            case .cycle:
+                preview.dismiss()
+                cycle(front, request: request)
+                return
+            }
         }
+        windowCycler = nil
         updateNotice()
         if FileManager.default.fileExists(atPath: url.path) {
             preview.show(for: url)
@@ -270,6 +313,32 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
                 self.updateNotice()
             }
         }
+    }
+
+    private func cycle(_ app: NSRunningApplication, request: UUID) {
+        let pid = app.processIdentifier
+        if windowCycler?.pid != pid { windowCycler = WindowCycler(pid: pid) }
+        guard let cycler = windowCycler else { return }
+        Task { [weak self] in
+            let result = await cycler.advance()
+            guard let self, self.windowCycler === cycler, self.latestRequest == request,
+                  NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return }
+            switch result {
+            case .hide:
+                self.hide(app)
+            case .unavailable:
+                self.refreshWindowAccess()
+                self.actionNotice = "Couldn’t switch windows in \(app.localizedName ?? "this app")."
+                self.updateNotice()
+            case .raised, .inactive:
+                self.updateNotice()
+            }
+        }
+    }
+
+    private func hide(_ app: NSRunningApplication) {
+        if !app.hide() { actionNotice = "Couldn’t hide \(app.localizedName ?? "this app")." }
+        updateNotice()
     }
 }
 

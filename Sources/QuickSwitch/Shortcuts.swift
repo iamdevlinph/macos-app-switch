@@ -88,9 +88,19 @@ struct AppBinding: Identifiable, Codable, Equatable {
 
 struct ShortcutPlan {
     struct Target {
-        let url: URL
+        enum Action { case open, hide, cycle }
+
+        var url: URL
         let bundleID: String?
         let shortcut: Shortcut
+
+        func action(frontURL: URL?, frontBundleID: String?, canCycle: Bool) -> Action {
+            guard let frontURL,
+                  frontURL.resolvingSymlinksInPath().path == url.resolvingSymlinksInPath().path ||
+                  (frontBundleID != nil && frontBundleID == (bundleID ?? Bundle(url: url)?.bundleIdentifier))
+            else { return .open }
+            return canCycle ? .cycle : .hide
+        }
     }
 
     static let digits = [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5,
