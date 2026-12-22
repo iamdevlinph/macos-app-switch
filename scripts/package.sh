@@ -19,8 +19,13 @@ cleanup() {
 trap cleanup EXIT
 app="$stage/QuickSwitch.app"
 executable="$app/Contents/MacOS/QuickSwitch"
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Frameworks"
+cp LICENSE "$app/Contents/Resources/QuickSwitch-LICENSE.txt"
 sed "s/@@VERSION@@/$version/g" Resources/Info.plist > "$app/Contents/Info.plist"
+if [[ -n "${SPARKLE_PUBLIC_KEY:-}" ]]; then
+    [[ "$SPARKLE_PUBLIC_KEY" =~ ^[A-Za-z0-9+/]{43}=$ ]] || { echo "Invalid SPARKLE_PUBLIC_KEY" >&2; exit 1; }
+    plutil -insert SUPublicEDKey -string "$SPARKLE_PUBLIC_KEY" "$app/Contents/Info.plist"
+fi
 plutil -lint "$app/Contents/Info.plist"
 
 icons="$stage/AppIcon.iconset"
@@ -39,6 +44,20 @@ for arch in arm64 x86_64; do
 done
 xcrun lipo -create "$stage/arm64" "$stage/x86_64" -output "$executable"
 chmod 755 "$executable"
+
+# Copy the universal framework with the upstream signatures and symlinks intact.
+sparkle=$(find "$PWD/.build/artifacts" -type d -name Sparkle.xcframework -print)
+test -d "$sparkle"
+framework=$(find "$sparkle" -type d -name Sparkle.framework -print)
+test -d "$framework"
+ditto "$framework" "$app/Contents/Frameworks/Sparkle.framework"
+cp "$(dirname "$sparkle")/LICENSE" "$app/Contents/Resources/Sparkle-LICENSE.txt"
+if [[ -n "${GITHUB_ENV:-}" ]]; then
+    tools="$(dirname "$sparkle")/bin"
+    test -x "$tools/generate_appcast"
+    test -x "$tools/sign_update"
+    echo "SPARKLE_BIN=$tools" >> "$GITHUB_ENV"
+fi
 codesign --force --sign - --timestamp=none "$app"
 
 verify_app() {
@@ -48,8 +67,13 @@ verify_app() {
     test -x "$binary"
     test "$(plutil -extract CFBundleIdentifier raw "$info")" = "ph.devlin.QuickSwitch"
     test "$(plutil -extract CFBundleShortVersionString raw "$info")" = "$version"
+    if [[ -n "${SPARKLE_PUBLIC_KEY:-}" ]]; then
+        test "$(plutil -extract SUPublicEDKey raw "$info")" = "$SPARKLE_PUBLIC_KEY"
+    fi
+    test -s "$bundle/Contents/Resources/Sparkle-LICENSE.txt"
+    xcrun lipo "$bundle/Contents/Frameworks/Sparkle.framework/Sparkle" -verify_arch arm64 x86_64
     xcrun lipo "$binary" -verify_arch arm64 x86_64
-    codesign --verify --strict --all-architectures "$bundle"
+    codesign --verify --deep --strict --all-architectures "$bundle"
 }
 verify_app "$app"
 
@@ -79,6 +103,17 @@ mounted=0
 verify_app "$installed"
 cmp "$executable" "$installed/Contents/MacOS/QuickSwitch"
 echo "Verified DMG, Applications link, and installed copy after ejecting."
+
+if [[ -n "${QUICKSWITCH_SCREENSHOTS:-}" ]]; then
+    python3 - "$installed/Contents/MacOS/QuickSwitch" "$QUICKSWITCH_SCREENSHOTS" <<'PY'
+import subprocess, sys
+capture = subprocess.run([sys.argv[1], "--capture-settings", sys.argv[2]], timeout=30)
+if capture.returncode == 2:
+    print("::warning::Settings capture unavailable. Keeping the previous screenshots.")
+else:
+    capture.check_returncode()
+PY
+fi
 
 mv -f "$stage/$image" "$stage/$archive" dist/
 shasum -a 256 "dist/$image" "dist/$archive"

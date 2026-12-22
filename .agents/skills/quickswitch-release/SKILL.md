@@ -1,11 +1,17 @@
 ---
 name: quickswitch-release
-description: Prepare a QuickSwitch version and GitHub release notes, validate the candidate, and publish or retry the final macOS release when authorized. Skip ordinary development and documentation-only changes.
+description: Prepare a QuickSwitch version and shared GitHub and Sparkle release notes, validate the candidate, and publish or retry the signed macOS update when authorized. Skip ordinary development and documentation-only changes.
 ---
 
 # QuickSwitch release
 
 Run commands from the repository root. Preparing a release does not authorize pushing it. When the user asks to publish, complete the final push and verify the release in the same task when possible.
+
+## Signing setup
+
+The official release uses the public `iamdevlinph/macos-app-switch` repo. Check that the Actions variable `SPARKLE_PUBLIC_KEY` and the Actions secret `SPARKLE_PRIVATE_KEY` are configured before the final push. Inspect names only with `gh variable list --json name` and `gh secret list --json name`, or confirm setup with the maintainer if the connection lacks access. If missing, have the owner run `bash scripts/setup-sparkle.sh` on their Mac with authenticated GitHub CLI. The script creates or reuses the `ph.devlin.QuickSwitch` signing key in Keychain.
+
+Preserve that key and its encrypted backup. Never paste a private key, commit it, or replace it to resolve a signing failure. Installed copies require the original signature. If upgrading Sparkle, verify the upstream SwiftPM checksum and update the version and checksum in both `Package.swift` and the setup script. Keep the bundle identifier and stable public feed URL unchanged.
 
 ## Prepare once
 
@@ -17,13 +23,14 @@ Run commands from the repository root. Preparing a release does not authorize pu
    python3 .agents/skills/quickswitch-release/bump.py patch --notes-file /tmp/quickswitch-notes.md
    ```
 
-   The helper writes `VERSION` and `RELEASE_NOTES.md` locally. It checks `HEAD:VERSION` and the latest version tag, rejects conflicting edits and avoids double bumps when rerun. The script does not stage, commit, tag, push or publish. The app bundle, DMG, ZIP and tag all derive from `VERSION`.
+   The helper writes `VERSION` and `RELEASE_NOTES.md` locally. It checks `HEAD:VERSION` and the latest version tag, rejects conflicting edits and avoids double bumps when rerun. The script does not stage, commit, tag, push or publish. The app bundle, DMG, ZIP, appcast and tag all derive from `VERSION`. The same Markdown bullets appear in GitHub Releases and the signed Sparkle feed. Keep them useful to someone upgrading in the app.
 
 4. Review both files, update the README for changed behavior and run the checks below. Check the DMG and ZIP locally on macOS when available. The packaging script verifies a copy of the app after ejecting the image. Report any missing local verification. The final workflow performs the macOS tests and packaging.
 
    ```sh
    python3 .agents/skills/quickswitch-release/test_release.py
    python3 .agents/skills/quickswitch-release/bump.py --check
+   for script in scripts/*.sh; do bash -n "$script" || exit 1; done
    git diff --check
    swift test
    bash scripts/package.sh
@@ -33,6 +40,14 @@ Run commands from the repository root. Preparing a release does not authorize pu
 
 Add `[skip ci]` to every non-release commit. Push those commits separately before the release. Only the final push to `main` should change `VERSION`. Omit the skip marker from the release commit. Include the notes and all intended changes in that push. Recheck the remote branch and respect repository protections. Do not push a tag, start a second run or upload an Actions artifact.
 
-Monitor `.github/workflows/release.yml`. Verify the published `vX.Y.Z` tag resolves to the intended commit, the GitHub Releases body matches `RELEASE_NOTES.md` and both `QuickSwitch-X.Y.Z.dmg` and `QuickSwitch-X.Y.Z.zip` are attached. Confirm the workflow compared the downloaded files with the local build. Link the DMG first. Report the release URL, commit, checks and any remaining issue.
+Monitor `.github/workflows/release.yml`. The single macOS job embeds the public key, checks the app in both packages and captures the running app with sample shortcuts. Only the signing step receives the private key. It signs the ZIP and appcast and verifies both signatures, the bundle identifier, version, notes, ZIP size and download URL. Stop on verification errors.
+
+After publication, verify the following.
+
+- The `vX.Y.Z` tag resolves to the tested commit and the release body matches `RELEASE_NOTES.md`.
+- The job downloaded `QuickSwitch-X.Y.Z.dmg`, `QuickSwitch-X.Y.Z.zip` and `appcast.xml` and compared them with the local build. Check the public `https://github.com/iamdevlinph/macos-app-switch/releases/latest/download/appcast.xml` also returned the same signed feed.
+- Open the Automatic and Manual images on the `screenshots` branch to verify the README captures are readable. A screenshot-only fix uses `[skip ci]` and does not require republishing a release.
+
+Link the DMG first. Report the release URL, commit, checks and any remaining issue. Users on v0.2.0 or earlier need one manual upgrade before automatic updates work.
 
 If the build failed before publication, fix the cause and keep the same version. A correction that leaves `VERSION` unchanged needs one manual workflow dispatch on `main` after the final fix. Check that no run is active and that the release is still unpublished first. If the tag already exists at another commit or a draft was left behind, reconcile that state before retrying. Never overwrite a published release.

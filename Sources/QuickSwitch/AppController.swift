@@ -1,6 +1,8 @@
 import AppKit
 import Carbon
+import Combine
 import ServiceManagement
+import Sparkle
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -13,6 +15,14 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
     @Published private(set) var bindings: [AppBinding] = []
     @Published private(set) var recordingID: UUID?
     @Published private(set) var notice: String?
+    @Published private(set) var automaticallyUpdates = true
+    @Published private(set) var updateReady = false
+    @Published private(set) var canCheckForUpdates = true
+
+    // Local builds without the release public key never contact the feed.
+    let updatesConfigured = Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") != nil
+    private var updateController: SPUStandardUpdaterController?
+    private var capturingSettings = false
 
     private let hotKeys = HotKeys()
     private let preview = SwitchPreview()
@@ -28,6 +38,15 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
     private var timer: Timer?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        let arguments = CommandLine.arguments
+        if arguments.count == 3, arguments[1] == "--capture-settings" {
+            capturingSettings = true
+            bindings = SettingsCapture.examples
+            dockApps = bindings.dropFirst().map(\.url)
+            SettingsCapture.run(controller: self, directory: URL(fileURLWithPath: arguments[2], isDirectory: true))
+            return
+        }
+
         let defaults = UserDefaults.standard
         defaults.register(defaults: ["showMenuBarIcon": true, "modifiers": Int(Modifiers.option.rawValue)])
         modifiers = Modifiers(rawValue: UInt32(truncatingIfNeeded: defaults.integer(forKey: "modifiers")))
@@ -43,6 +62,17 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
             bindings = [.finder]
         }
         hotKeys.onPress = { [weak self] key in self?.trigger(key) }
+        if updatesConfigured {
+            let controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil,
+                                                          userDriverDelegate: self)
+            updateController = controller
+            let updater = controller.updater
+            updater.publisher(for: \.canCheckForUpdates).assign(to: &$canCheckForUpdates)
+            updater.publisher(for: \.automaticallyChecksForUpdates)
+                .combineLatest(updater.publisher(for: \.automaticallyDownloadsUpdates))
+                .map { $0 && $1 }
+                .assign(to: &$automaticallyUpdates)
+        }
         updateMenu()
         updateLoginStatus()
         refresh(reset: true)
@@ -65,6 +95,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        guard !capturingSettings else { return false }
         showSettings()
         return true
     }
@@ -79,7 +110,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
     }
 
     func applicationDidResignActive(_ notification: Notification) { cancelRecording() }
-    func applicationDidBecomeActive(_ notification: Notification) { updateLoginStatus() }
+    func applicationDidBecomeActive(_ notification: Notification) {
+        if !capturingSettings { updateLoginStatus() }
+    }
     func windowWillMiniaturize(_ notification: Notification) { cancelRecording() }
     func windowDidResignKey(_ notification: Notification) { cancelRecording() }
     func windowWillClose(_ notification: Notification) { cancelRecording() }
@@ -117,6 +150,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         let menu = NSMenu()
         menu.addItem(withTitle: "QuickSwitch Settings…", action: #selector(showSettings), keyEquivalent: ",").target = self
+        if let updateController {
+            menu.addItem(withTitle: updateTitle, action: #selector(SPUStandardUpdaterController.checkForUpdates(_:)),
+                         keyEquivalent: "").target = updateController
+        }
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit QuickSwitch", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q").target = NSApp
         item.menu = menu
@@ -148,7 +185,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
         let dockMessage = dockUnavailable && !modifiers.isEmpty
             ? "Can’t read the Dock order. Retrying automatically." : nil
         notice = actionNotice ?? registrationNotice ?? dockMessage ?? loginMessage
-        statusItem?.button?.toolTip = notice ?? "QuickSwitch"
+        statusItem?.button?.toolTip = notice ?? (updateReady ? "QuickSwitch update available" : "QuickSwitch")
         statusItem?.button?.image = notice == nil ? MenuBarIcon.normal : MenuBarIcon.warning
     }
 
@@ -233,6 +270,36 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
                 self.updateNotice()
             }
         }
+    }
+}
+
+extension AppController: SPUStandardUserDriverDelegate {
+    var updateTitle: String { updateReady ? "Install Update…" : "Check for Updates…" }
+
+    func checkForUpdates() {
+        guard canCheckForUpdates else { return }
+        updateController?.checkForUpdates(nil)
+    }
+
+    func setAutomaticUpdates(_ enabled: Bool) {
+        guard let updater = updateController?.updater else { return }
+        updater.automaticallyChecksForUpdates = enabled
+        updater.automaticallyDownloadsUpdates = enabled
+    }
+
+    // Sparkle presents its own alert. Keep a visible reminder for this Dock-less app.
+    var supportsGentleScheduledUpdateReminders: Bool { true }
+
+    func standardUserDriverWillHandleShowingUpdate(_ handleShowingUpdate: Bool, forUpdate update: SUAppcastItem,
+                                                  state: SPUUserUpdateState) {
+        updateReady = true
+        updateMenu()
+    }
+
+    func standardUserDriverWillFinishUpdateSession() {
+        guard updateReady else { return }
+        updateReady = false
+        updateMenu()
     }
 }
 

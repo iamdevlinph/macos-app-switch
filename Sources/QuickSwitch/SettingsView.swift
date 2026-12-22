@@ -3,35 +3,46 @@ import SwiftUI
 
 @MainActor
 struct SettingsView: View {
+    enum Tab { case automatic, manual, about }
+
     @ObservedObject var controller: AppController
-    @State private var tab = Tab.automatic
+    @State private var tab: Tab
     @State private var selection: UUID?
 
-    private enum Tab { case automatic, manual }
+    init(controller: AppController, initialTab: Tab = .automatic) {
+        self.controller = controller
+        _tab = State(initialValue: initialTab)
+    }
 
     var body: some View {
-        VStack(spacing: 12) {
-            Picker("Shortcuts", selection: $tab) {
+        VStack(spacing: 10) {
+            Picker("Settings", selection: $tab) {
                 Text("Automatic").tag(Tab.automatic)
                 Text("Manual").tag(Tab.manual)
+                Text("About").tag(Tab.about)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .frame(width: 220)
+            .frame(width: 276)
             .onChange(of: tab) { _, _ in controller.cancelRecording() }
 
-            Group {
-                switch tab {
-                case .automatic: automaticPane
-                case .manual: manualPane
+            switch tab {
+            case .automatic: automaticPane
+            case .manual: manualPane
+            case .about:
+                Link(destination: URL(string: "https://github.com/iamdevlinph/macos-app-switch")!) {
+                    HStack(spacing: 4) {
+                        Text("QuickSwitch on GitHub")
+                        Image(systemName: "arrow.up.right").accessibilityHidden(true)
+                    }
                 }
+                .padding(.vertical, 18)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
 
-            if let message = controller.notice {
+            if tab != .about, let message = controller.notice {
                 Label(message, systemImage: "exclamationmark.triangle")
                     .font(.callout)
-                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .help(message)
             }
@@ -46,15 +57,16 @@ struct SettingsView: View {
                 Button("Quit QuickSwitch") { NSApp.terminate(nil) }
             }
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 16)
-        .frame(width: 500, height: 458)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .frame(width: 472)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private var automaticPane: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 10) {
             GroupBox {
-                VStack(spacing: 8) {
+                VStack(spacing: 6) {
                     Toggle(isOn: Binding(
                         get: { controller.launchAtLogin }, set: { controller.setLaunchAtLogin($0) }
                     )) {
@@ -74,15 +86,30 @@ struct SettingsView: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    if controller.updatesConfigured {
+                        Divider()
+                        HStack(spacing: 10) {
+                            Text("Automatic updates")
+                            Spacer()
+                            Button(controller.updateTitle) { controller.checkForUpdates() }
+                                .controlSize(.small)
+                                .disabled(!controller.canCheckForUpdates)
+                            Toggle("Automatic updates", isOn: Binding(
+                                get: { controller.automaticallyUpdates },
+                                set: { controller.setAutomaticUpdates($0) }
+                            ))
+                            .labelsHidden()
+                        }
+                    }
                 }
                 .toggleStyle(.switch)
-                .padding(6)
+                .padding(4)
             }
 
             GroupBox {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 8) {
                     Text("Launch Dock apps with").font(.headline)
-                    HStack {
+                    HStack(spacing: 6) {
                         keycap(.shift, "Shift")
                         keycap(.control, "Control")
                         keycap(.option, "Option")
@@ -99,11 +126,10 @@ struct SettingsView: View {
                         Text("\(keys)1 opens the first pinned app after Finder and \(keys)2 opens the second. Press again to hide the active app.")
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
-                        dockPreview
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(6)
+                .padding(4)
             }
         }
     }
@@ -123,32 +149,6 @@ struct SettingsView: View {
         .accessibilityLabel(name)
     }
 
-    private var dockPreview: some View {
-        let pins = controller.dockApps.prefix(ShortcutPlan.digits.count)
-        let plan = ShortcutPlan(dock: controller.dockApps, modifiers: controller.modifiers,
-                                manual: controller.bindings)
-        return HStack(spacing: 6) {
-            ForEach(pins.indices, id: \.self) { index in
-                let url = pins[index]
-                let digit = String((index + 1) % 10)
-                let shortcut = controller.modifiers.symbols + digit
-                let overridden = plan.overrides.contains(shortcut)
-                let label = overridden
-                    ? "A manual shortcut overrides \(shortcut) for \(appName(url))."
-                    : "\(shortcut)  \(appName(url))"
-                VStack(spacing: 3) {
-                    appIcon(url).opacity(overridden ? 0.4 : 1)
-                    Text(digit).font(.caption.monospacedDigit()).strikethrough(overridden)
-                }
-                .frame(width: 34)
-                .help(label)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(label)
-            }
-        }
-        .frame(maxWidth: .infinity)
-    }
-
     private var manualPane: some View {
         VStack(spacing: 8) {
             ScrollViewReader { proxy in
@@ -157,6 +157,7 @@ struct SettingsView: View {
                         appRow(app).tag(app.id)
                     }
                 }
+                .frame(height: 192)
                 .overlay {
                     if controller.bindings.isEmpty {
                         ContentUnavailableView("No manual shortcuts", systemImage: "keyboard",
