@@ -4,6 +4,10 @@
 
 QuickSwitch opens, switches to, or hides Mac apps using keyboard shortcuts. It runs in the menu bar on macOS 14 or later, on Apple silicon and Intel. It uses SwiftUI, AppKit and system frameworks with no third-party runtime dependencies.
 
+## Why QuickSwitch?
+
+[Snap](https://apps.apple.com/us/app/snap/id418073146?mt=12) inspired QuickSwitch’s Dock shortcuts. On my Mac, pressing Option and a number in Snap sometimes typed a special character instead of switching apps. I couldn’t find an open-source version of Snap to fix it, so I built QuickSwitch as an [open-source](LICENSE) alternative that anyone can inspect, improve and maintain.
+
 ## Install
 
 1. Quit Snap and any running copy of QuickSwitch. If Snap starts at login, turn that off so it won’t claim the same shortcuts.
@@ -12,7 +16,7 @@ QuickSwitch opens, switches to, or hides Mac apps using keyboard shortcuts. It r
 4. Eject **QuickSwitch** in Finder and open **QuickSwitch** from Applications.
 5. Try **⌥1** and press it again to hide the app. Enable **Start at login** if desired. If macOS asks for approval, check **System Settings → General → Login Items**.
 
-The DMG and optional ZIP contain the same ad hoc signed app. This private build has no Apple notarization. If macOS can’t verify the developer, first confirm you downloaded the expected release from this repository. If you trust the app and know it hasn't been modified, try opening it once, then go to **System Settings → Privacy & Security → Open Anyway** and confirm. macOS saves the exception for that copy. You can also review the source and [build locally](#build-on-a-mac). Stop if macOS reports damage or malware. See [Apple’s guidance on opening apps safely](https://support.apple.com/102445).
+The DMG and optional ZIP contain the same ad hoc signed app. QuickSwitch has no Apple notarization. If macOS can’t verify the developer, first confirm you downloaded the expected release from this repository. If you trust the app and know it hasn't been modified, try opening it once, then go to **System Settings → Privacy & Security → Open Anyway** and confirm. macOS saves the exception for that copy. You can also review the source and [build locally](#build-on-a-mac). Stop if macOS reports damage or malware. See [Apple’s guidance on opening apps safely](https://support.apple.com/102445).
 
 Closing the window keeps shortcuts active. Use the overlapping tiles marked ⌥ in the menu bar to return to settings. A warning triangle appears when something needs attention. If you hide that icon, open QuickSwitch again from Finder or Spotlight.
 
