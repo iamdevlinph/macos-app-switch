@@ -48,6 +48,8 @@ After publication, verify the following.
 - The job downloaded `QuickSwitch-X.Y.Z.dmg`, `QuickSwitch-X.Y.Z.zip` and `appcast.xml` and compared them with the local build. Check the public `https://github.com/iamdevlinph/macos-app-switch/releases/latest/download/appcast.xml` also returned the same signed feed.
 - Open the Automatic and Manual images on the `screenshots` branch to verify the README captures are readable. A screenshot-only fix uses `[skip ci]` and does not require republishing a release.
 
+After a successful release or screenshot refresh, follow [sync-product-page](../sync-product-page/SKILL.md). Reuse the verified tag and images. Report the page status separately, including any remaining mismatch. A site failure does not invalidate the release or warrant a retry of the macOS job.
+
 Link the DMG first. Report the release URL, commit, checks and any remaining issue. Users on v0.2.0 or earlier need one manual upgrade before automatic updates work.
 
 If the build failed before publication, fix the cause and keep the same version. A correction that leaves `VERSION` unchanged needs one manual workflow dispatch on `main` after the final fix. Check that no run is active and that the release is still unpublished first. If the tag already exists at another commit or a draft was left behind, reconcile that state before retrying. Never overwrite a published release.
