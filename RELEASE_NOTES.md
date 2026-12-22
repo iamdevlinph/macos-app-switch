@@ -1,4 +1,4 @@
-- See the destination app’s icon at the center of the screen when using a Dock or manual shortcut. It disappears after 0.6 seconds without taking keyboard focus or blocking clicks.
-- Switch again to replace the preview immediately. Hiding the active app clears it. QuickSwitch also respects Reduce Motion.
-- Look for the new overlapping tiles with an ⌥ symbol in the menu bar. The icon adapts to light and dark backgrounds.
-- To update, quit QuickSwitch, open **QuickSwitch-0.2.0.dmg**, and drag QuickSwitch onto **Applications**. Choose **Replace** and reopen the app. This private build remains ad hoc signed without Apple notarization.
+- Install this version once from the DMG if you’re on v0.2.0 or earlier. Choose **Replace** in Applications to keep your shortcuts.
+- QuickSwitch now checks for signed updates daily and installs them automatically when you quit. Use **Check for Updates…** in the menu bar or turn off **Automatic updates** in Settings.
+- The Automatic tab is more compact. It follows your Dock order without listing every app. You can still edit individual shortcuts in Manual.
+- Open **About** to visit QuickSwitch on GitHub.

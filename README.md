@@ -8,6 +8,14 @@ QuickSwitch opens, switches to, or hides Mac apps using keyboard shortcuts. It r
 
 [Snap](https://apps.apple.com/us/app/snap/id418073146?mt=12) by Indragie Karunaratne inspired QuickSwitch’s Dock shortcuts. On my Mac, pressing Option and a number in Snap sometimes typed a special character instead of switching apps. I couldn’t find an open-source release of Snap to investigate the problem, so I built QuickSwitch as an [open-source alternative](LICENSE) that anyone can inspect, fix and maintain.
 
+## Screenshots
+
+| Automatic shortcuts | Manual shortcuts |
+| --- | --- |
+| <img src="https://raw.githubusercontent.com/iamdevlinph/macos-app-switch/screenshots/QuickSwitch-Automatic.png" width="472" alt="Automatic settings with Option selected for Dock shortcuts and automatic updates enabled"> | <img src="https://raw.githubusercontent.com/iamdevlinph/macos-app-switch/screenshots/QuickSwitch-Manual.png" width="472" alt="Manual settings in dark mode with example shortcuts for Finder, Mail, Notes and Terminal"> |
+
+Captured from the running Mac app with sample shortcuts.
+
 ## Install
 
 1. Quit any running copy of QuickSwitch. If you use Snap, quit it and disable its login item to avoid shortcut conflicts.
