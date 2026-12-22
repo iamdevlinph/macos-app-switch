@@ -1,3 +1,3 @@
-- Turn on **Cycle through application windows** in **Settings → Automatic** to use the same shortcut to move between windows. It works with both Dock and manual shortcuts and is off by default.
-- When prompted, allow QuickSwitch in **System Settings → Privacy & Security → Accessibility**. Without permission, pressing again still hides the app.
-- Try it with two browser windows. Each press moves to the next window and wraps around, skipping minimized windows. With only one window, pressing again hides the app.
+- Window cycling is now on by default for both Dock and manual shortcuts. If you already switched it on or off, QuickSwitch keeps your choice.
+- If you haven’t set a preference yet, QuickSwitch asks for Accessibility access when you first open settings. You can also allow it later in **System Settings → Privacy & Security → Accessibility**.
+- Press an app’s shortcut again to cycle through its windows. With one window or without Accessibility access, pressing again hides the app.

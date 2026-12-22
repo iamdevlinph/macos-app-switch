@@ -22,7 +22,9 @@ Captured from the running Mac app with sample shortcuts.
 2. Download **QuickSwitch-X.Y.Z.dmg** from [the latest release](https://github.com/iamdevlinph/macos-app-switch/releases/latest) and open it.
 3. Drag **QuickSwitch.app** onto **Applications** in the disk image. When updating, choose **Replace** to update the existing app. Your shortcuts are stored separately.
 4. Eject **QuickSwitch** in Finder and open **QuickSwitch** from Applications.
-5. Try **⌥1** and press it again to hide the app. Enable **Start at login** if desired. If macOS asks for approval, check **System Settings → General → Login Items**.
+5. Allow Accessibility access when prompted to enable window switching. Try **⌥1** to open the first pinned app after Finder. Press again to switch windows or hide the app if it has just one window.
+
+To start QuickSwitch automatically, enable **Start at login**. If macOS asks for approval, check **System Settings → General → Login Items**.
 
 The DMG and optional ZIP contain the same ad hoc signed app. QuickSwitch has no Apple notarization. If macOS can’t verify the developer, first confirm you downloaded the expected release from this repository. If you trust the app and know it hasn't been modified, try opening it once, then go to **System Settings → Privacy & Security → Open Anyway** and confirm. macOS saves the exception for that copy. You can also review the source and [build locally](#build-on-a-mac). Stop if macOS reports damage or malware. See [Apple’s guidance on opening apps safely](https://support.apple.com/102445).
 
@@ -52,9 +54,9 @@ QuickSwitch registers only assigned combinations globally. It captures a new sho
 
 ### Cycle through application windows
 
-By default, pressing an active app’s shortcut hides it. To cycle through its windows instead, turn on **Cycle through application windows** in **QuickSwitch Settings → Automatic**. This one switch applies to both Dock and manual shortcuts.
+Window cycling is on by default for both Dock and manual shortcuts. Updates preserve your saved choice. Turn off **Cycle through application windows** in **QuickSwitch Settings → Automatic** if you prefer to hide the active app on every repeat press.
 
-Allow QuickSwitch in **System Settings → Privacy & Security → Accessibility** when prompted. QuickSwitch uses this permission to identify and raise the active app’s windows. It doesn’t read window titles or contents. Without permission, shortcuts keep their default behavior.
+QuickSwitch asks for Accessibility access the first time you open its settings if you haven’t already made a choice. You can grant access later in **System Settings → Privacy & Security → Accessibility**. QuickSwitch uses this permission to identify and raise the active app’s windows. It doesn’t read window titles or contents. Without permission, pressing again hides the active app.
 
 For example, pin your browser immediately after Finder and open two separate browser windows. From another app, press **⌥1** to bring the browser forward, then tap **1** again while holding **⌥** to switch windows. Keep tapping to wrap around. A manual shortcut assigned to the browser works the same way.
 

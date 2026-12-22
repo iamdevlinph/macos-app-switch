@@ -12,7 +12,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
     @Published private(set) var modifiers: Modifiers = .option
     @Published private(set) var launchAtLogin = false
     @Published private(set) var showMenuBarIcon = true
-    @Published private(set) var cycleWindows = false
+    @Published private(set) var cycleWindows = WindowCyclingPreferences.defaultEnabled
     @Published private(set) var hasAccessibilityAccess = false
     @Published private(set) var dockApps: [URL] = []
     @Published private(set) var bindings: [AppBinding] = []
@@ -29,6 +29,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
 
     private let hotKeys = HotKeys()
     private let preview = SwitchPreview()
+    private lazy var cyclingPreferences = WindowCyclingPreferences(defaults: .standard)
     private var windowCycler: WindowCycler?
     private var latestRequest = UUID()
     private var targets: [KeyChord: ShortcutPlan.Target] = [:]
@@ -45,6 +46,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
         let arguments = CommandLine.arguments
         if arguments.count == 3, arguments[1] == "--capture-settings" {
             capturingSettings = true
+            hasAccessibilityAccess = true // Sample state only. Never query or prompt in capture mode.
             bindings = SettingsCapture.examples
             dockApps = bindings.dropFirst().map(\.url)
             SettingsCapture.run(controller: self, directory: URL(fileURLWithPath: arguments[2], isDirectory: true))
@@ -56,7 +58,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
         modifiers = Modifiers(rawValue: UInt32(truncatingIfNeeded: defaults.integer(forKey: "modifiers")))
             .intersection([.control, .option, .shift, .command])
         showMenuBarIcon = defaults.bool(forKey: "showMenuBarIcon")
-        cycleWindows = defaults.bool(forKey: "cycleWindows")
+        cycleWindows = cyclingPreferences.enabled
         refreshWindowAccess()
         if let data = defaults.data(forKey: "bindings") {
             do {
@@ -128,6 +130,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
 
     @objc private func showSettings() {
         updateLoginStatus()
+        refreshWindowAccess()
         refresh()
         if window == nil {
             let view = NSHostingView(rootView: SettingsView(controller: self))
@@ -144,6 +147,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
         NSApp.activate()
         if window?.isMiniaturized == true { window?.deminiaturize(nil) }
         window?.makeKeyAndOrderFront(nil)
+        if cyclingPreferences.takeInitialPrompt(hasAccess: hasAccessibilityAccess) {
+            requestWindowAccess()
+        }
     }
 
     func setShowMenuBarIcon(_ visible: Bool) {
@@ -154,16 +160,20 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
 
     func setCycleWindows(_ enabled: Bool) {
         cycleWindows = enabled
-        UserDefaults.standard.set(enabled, forKey: "cycleWindows")
+        cyclingPreferences.enabled = enabled
         windowCycler = nil
         actionNotice = nil
         if enabled {
-            let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
-            hasAccessibilityAccess = AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary)
+            requestWindowAccess()
         } else {
             hasAccessibilityAccess = false
         }
         updateNotice()
+    }
+
+    private func requestWindowAccess() {
+        let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+        hasAccessibilityAccess = AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary)
     }
 
     private func refreshWindowAccess() {
