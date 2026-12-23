@@ -1,3 +1,3 @@
-- Window cycling is now on by default for both Dock and manual shortcuts. If you already switched it on or off, QuickSwitch keeps your choice.
-- If you haven’t set a preference yet, QuickSwitch asks for Accessibility access when you first open settings. You can also allow it later in **System Settings → Privacy & Security → Accessibility**.
-- Press an app’s shortcut again to cycle through its windows. With one window or without Accessibility access, pressing again hides the app.
+- QuickSwitch now uses a Developer ID signature and Apple notarization. macOS may ask you to allow Accessibility again for window cycling when you first switch to this build.
+- Open **About QuickSwitch** from the menu bar or the About tab in Settings to see your installed version and visit the project website, source code or @iamdevlinph on GitHub.
+- QuickSwitch is now licensed under GPLv3 (version 3 only).
