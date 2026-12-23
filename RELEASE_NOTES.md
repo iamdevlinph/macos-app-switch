@@ -1,3 +1,1 @@
-- QuickSwitch now uses a Developer ID signature and Apple notarization. macOS may ask you to allow Accessibility again for window cycling when you first switch to this build.
-- Open **About QuickSwitch** from the menu bar or the About tab in Settings to see your installed version and visit the project website, source code or @iamdevlinph on GitHub.
-- QuickSwitch is now licensed under GPLv3 (version 3 only).
+- Check for updates right below the version number in **About QuickSwitch** or **Settings → About**. When an update is ready, the button changes to **Install Update…**.
