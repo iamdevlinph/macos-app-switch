@@ -92,4 +92,8 @@ Put `[skip ci]` on every non-release commit and push those commits separately. T
 
 ## License
 
-QuickSwitch is available under the [MIT License](LICENSE). The app bundle includes [Sparkle’s license](https://github.com/sparkle-project/Sparkle/blob/2.11.0/LICENSE).
+Copyright © 2026 iamdevlinph.
+
+QuickSwitch is licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`). Each [GitHub release](https://github.com/iamdevlinph/macos-app-switch/releases) includes a source archive for that version.
+
+The app bundle includes [Sparkle’s license](https://github.com/sparkle-project/Sparkle/blob/2.11.0/LICENSE).
