@@ -3,7 +3,6 @@ name: Release QuickSwitch
 on:
   push:
     branches: [main]
-    paths: [VERSION]
   workflow_dispatch:
 
 permissions:
@@ -15,7 +14,11 @@ concurrency:
 
 jobs:
   release:
-    if: github.ref == 'refs/heads/main' && github.repository == 'iamdevlinph/macos-app-switch'
+    if: >-
+      github.ref == 'refs/heads/main' && github.repository == 'iamdevlinph/macos-app-switch' &&
+      (github.event_name == 'workflow_dispatch' ||
+       startsWith(github.event.head_commit.message, 'Release v') ||
+       startsWith(github.event.head_commit.message, 'Retry release v'))
     runs-on: macos-15
     environment: macos-release
     timeout-minutes: 300
@@ -48,6 +51,21 @@ jobs:
             exit 1
           fi
           version=$(python3 .agents/skills/quickswitch-release/bump.py --check)
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            subject="$(git log -1 --format=%s)"
+            if [[ "$subject" == "Release v$version" ]]; then
+              if git diff --quiet HEAD^ HEAD -- VERSION; then
+                echo "::error::A new release must change VERSION."
+                exit 1
+              fi
+            else
+              test "$subject" = "Retry release v$version"
+            fi
+          fi
+          if git show-ref --verify --quiet "refs/tags/v$version" && [[ "$(git rev-list -1 "refs/tags/v$version")" != "$GITHUB_SHA" ]]; then
+            echo "::error::The tag v$version already points to another commit."
+            exit 1
+          fi
           if gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "::error::Release v$version already exists. Check GitHub Releases."
             exit 1

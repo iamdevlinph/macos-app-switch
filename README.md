@@ -90,7 +90,7 @@ The maintainer runs `bash scripts/setup-sparkle.sh` once on a Mac signed into Gi
 
 Use the [QuickSwitch release skill](.agents/skills/quickswitch-release/SKILL.md) to update `VERSION` and `RELEASE_NOTES.md`. The [release workflow](.github/workflows/release.yml) uses the same notes for GitHub Releases and Sparkle.
 
-Put `[skip ci]` on every non-release commit and push those commits separately. The final push to `main` changing `VERSION` runs one macOS job. It tests the app, captures the settings windows and uses the `macos-release` environment to sign and notarize the app and DMG. Sparkle signs the final ZIP and `appcast.xml`. The job publishes all three files directly to GitHub Releases, verifies the downloads and refreshes the screenshots on the `screenshots` branch. There are no Actions artifacts or caches. Use a manual run on `main` only to retry an unpublished version.
+Put `[skip ci]` on every non-release commit and push those commits separately. The final push to `main` changing `VERSION` with the subject `Release vX.Y.Z` runs one macOS job. It tests the app, captures the settings windows and uses the `macos-release` environment to sign and notarize the app and DMG. Sparkle signs the final ZIP and `appcast.xml`. The job publishes all three files directly to GitHub Releases, verifies the downloads and refreshes the screenshots on the `screenshots` branch. There are no Actions artifacts or caches. Retry an unpublished version with a manual run on `main` or a correction titled `Retry release vX.Y.Z`.
 
 ## License
 

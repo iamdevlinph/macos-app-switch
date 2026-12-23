@@ -50,7 +50,7 @@ Preserve that key and its encrypted backup. Never paste a private key, commit it
 
 ## Publish and verify
 
-Add `[skip ci]` to every non-release commit. Push those commits separately before the release. Only the final push to `main` should change `VERSION`. Omit the skip marker from the release commit. Include the notes and all intended changes in that push. Recheck the remote branch and respect repository protections. Do not push a tag, start a second run or upload an Actions artifact.
+Add `[skip ci]` to every non-release commit. Push those commits separately before the release. Only the final push to `main` should change `VERSION`. Use the exact subject `Release vX.Y.Z` for the release commit without a skip marker. Include the notes and all intended changes in that push. Recheck the remote branch and respect repository protections. Do not push a tag, start a second run or upload an Actions artifact.
 
 Monitor `.github/workflows/release.yml`. The single macOS job embeds the public key, checks the app in both packages and captures the running app with sample shortcuts.
 
@@ -66,4 +66,4 @@ After a successful release or screenshot refresh, follow [sync-product-page](../
 
 Link the DMG first. Report the release URL, commit, checks and any remaining issue. Users on v0.2.0 or earlier need one manual upgrade before automatic updates work. Upgrading from an ad hoc build to v0.5.0 or later may require granting Accessibility access again.
 
-If the build failed before publication, fix the cause and keep the same version. A correction that leaves `VERSION` unchanged needs one manual workflow dispatch on `main` after the final fix. Check that no run is active and that the release is still unpublished first. If the tag already exists at another commit or a draft was left behind, reconcile that state before retrying. Never overwrite a published release.
+If the build failed before publication, fix the cause and keep the same version. For a correction that leaves `VERSION` unchanged, use one manual workflow dispatch on `main` after the fix with `[skip ci]`. If dispatch is unavailable, push the final correction with the exact subject `Retry release vX.Y.Z` without a skip marker instead. Check that no run is active and that the release is still unpublished first. If the tag already exists at another commit or a draft was left behind, reconcile that state before retrying. Never overwrite a published release.
