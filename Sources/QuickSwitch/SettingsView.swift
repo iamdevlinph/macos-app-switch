@@ -8,9 +8,12 @@ struct SettingsView: View {
     @ObservedObject var controller: AppController
     @State private var tab: Tab
     @State private var selection: UUID?
+    private let iconForApp: @MainActor (URL) -> NSImage
 
-    init(controller: AppController, initialTab: Tab = .automatic) {
+    init(controller: AppController, initialTab: Tab = .automatic,
+         iconForApp: @escaping @MainActor (URL) -> NSImage = { NSWorkspace.shared.icon(forFile: $0.path) }) {
         self.controller = controller
+        self.iconForApp = iconForApp
         _tab = State(initialValue: initialTab)
     }
 
@@ -252,7 +255,7 @@ struct SettingsView: View {
     }
 
     private func appIcon(_ url: URL) -> some View {
-        Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
+        Image(nsImage: iconForApp(url))
             .resizable()
             .frame(width: 30, height: 30)
             .accessibilityHidden(true)

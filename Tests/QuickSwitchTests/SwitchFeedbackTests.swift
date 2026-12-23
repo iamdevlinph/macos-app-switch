@@ -3,6 +3,16 @@ import XCTest
 @testable import QuickSwitch
 
 final class SwitchFeedbackTests: XCTestCase {
+    func testSampleShortcutsHaveRenderableIcons() async {
+        await MainActor.run {
+            _ = NSApplication.shared
+            for binding in SettingsCapture.examples {
+                let image = SettingsCapture.sampleIcon(for: binding.url)
+                XCTAssertNotNil(image.tiffRepresentation, binding.url.lastPathComponent)
+            }
+        }
+    }
+
     func testMenuIconRendersAsAnAccessibleTemplate() async {
         await MainActor.run {
             _ = NSApplication.shared

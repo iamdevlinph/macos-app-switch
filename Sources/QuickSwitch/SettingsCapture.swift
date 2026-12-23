@@ -5,6 +5,22 @@ import SwiftUI
 /// Documentation captures use only the app's own views and sample shortcuts.
 @MainActor
 enum SettingsCapture {
+    // A headless runner may never answer a synchronous IconServices request.
+    // Only the documentation previews use these local sample icons.
+    static func sampleIcon(for url: URL) -> NSImage {
+        if let bundle = Bundle(url: url) {
+            let file = bundle.object(forInfoDictionaryKey: "CFBundleIconFile") as? String ?? "AppIcon"
+            let name = (file as NSString).deletingPathExtension
+            if let resource = bundle.url(forResource: name, withExtension: "icns"),
+               let image = NSImage(contentsOf: resource) { return image }
+        }
+        let app = url.deletingPathExtension().lastPathComponent
+        let symbols = ["Finder": "folder.fill", "Mail": "envelope.fill",
+                       "Notes": "note.text", "Terminal": "terminal.fill"]
+        return NSImage(systemSymbolName: symbols[app] ?? "app", accessibilityDescription: app)
+            ?? NSImage(size: NSSize(width: 30, height: 30))
+    }
+
     static var examples: [AppBinding] {
         [
             .finder,
@@ -36,7 +52,9 @@ enum SettingsCapture {
 
     private static func capture(_ controller: AppController, tab: SettingsView.Tab,
                                 appearance: NSAppearance.Name, to file: URL) async throws {
-        let view = NSHostingView(rootView: SettingsView(controller: controller, initialTab: tab)
+        fputs("Rendering \(file.lastPathComponent) with sample shortcuts\n", stderr)
+        let view = NSHostingView(rootView: SettingsView(controller: controller, initialTab: tab,
+                                                       iconForApp: sampleIcon(for:))
             .background(Color(nsColor: .windowBackgroundColor)))
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: view.fittingSize),
                               styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
