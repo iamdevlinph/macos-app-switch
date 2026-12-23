@@ -19,7 +19,7 @@ jobs:
       (github.event_name == 'workflow_dispatch' ||
        startsWith(github.event.head_commit.message, 'Release v') ||
        startsWith(github.event.head_commit.message, 'Retry release v'))
-    runs-on: macos-26-intel
+    runs-on: macos-15
     environment: macos-release
     timeout-minutes: 300
     env:
@@ -73,44 +73,14 @@ jobs:
           echo "VERSION=$version" >> "$GITHUB_ENV"
 
       - name: Run tests
-        timeout-minutes: 12
         run: |
           python3 .agents/skills/quickswitch-release/test_release.py
-          # If XCTest stalls again, include its call stack in this job's log.
-          (
-            for i in {1..60}; do sleep 5; done
-            pid="$(pgrep -f '[/]xctest .*QuickSwitchPackageTests[.]xctest' | head -1)" || exit 0
-            if [[ -n "$pid" ]]; then
-              sample "$pid" 1 -file "$RUNNER_TEMP/test-stack.txt" || exit 0
-              sed -n '/^Call graph:/,/^Total number/p' "$RUNNER_TEMP/test-stack.txt" | head -100
-            fi
-          ) &
-          monitor=$!
-          trap 'kill "$monitor" 2>/dev/null || true' EXIT
-          NSUnbufferedIO=YES swift test
+          swift test
 
       - name: Verify both packages and capture the installed app
         env:
           QUICKSWITCH_SCREENSHOTS: ${{ runner.temp }}/settings
-        run: |
-          # Diagnose a preview timeout without sampling unrelated processes.
-          (
-            while true; do
-              pid="$(pgrep -f '[/]QuickSwitch --capture-settings ' | head -1)" || pid=""
-              if [[ -n "$pid" ]]; then
-                sleep 12
-                if pgrep -f '[/]QuickSwitch --capture-settings ' | grep -Fqx "$pid"; then
-                  sample "$pid" 1 -file "$RUNNER_TEMP/preview-stack.txt" || exit 0
-                  sed -n '/^Call graph:/,/^Total number/p' "$RUNNER_TEMP/preview-stack.txt" | head -100
-                fi
-                break
-              fi
-              sleep 2
-            done
-          ) &
-          monitor=$!
-          trap 'kill "$monitor" 2>/dev/null || true' EXIT
-          bash scripts/package.sh
+        run: bash scripts/package.sh
 
       - name: Sign with Developer ID, notarize and check Gatekeeper
         env:
