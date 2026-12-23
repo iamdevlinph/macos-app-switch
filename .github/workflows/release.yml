@@ -10,22 +10,9 @@ permissions:
 
 concurrency:
   group: quickswitch-release
-  cancel-in-progress: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before == '2bb09960f20970ba6366d74c7573f244ae1e85a8' && github.event.head_commit.message == 'Stop stalled QuickSwitch v0.6.0 tests and validate the release files' }}
+  cancel-in-progress: false
 
 jobs:
-  validate-retry:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before == '2bb09960f20970ba6366d74c7573f244ae1e85a8' && github.event.head_commit.message == 'Stop stalled QuickSwitch v0.6.0 tests and validate the release files'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - run: python3 .agents/skills/quickswitch-release/bump.py --check
-      - run: python3 .agents/skills/quickswitch-release/test_release.py
-
   release:
     if: >-
       github.ref == 'refs/heads/main' && github.repository == 'iamdevlinph/macos-app-switch' &&
@@ -86,9 +73,21 @@ jobs:
           echo "VERSION=$version" >> "$GITHUB_ENV"
 
       - name: Run tests
+        timeout-minutes: 12
         run: |
           python3 .agents/skills/quickswitch-release/test_release.py
-          swift test
+          # If XCTest stalls again, include its call stack in this job's log.
+          (
+            for i in {1..60}; do sleep 5; done
+            pid="$(pgrep -f '[/]xctest .*QuickSwitchPackageTests[.]xctest' | head -1)" || exit 0
+            if [[ -n "$pid" ]]; then
+              sample "$pid" 1 -file "$RUNNER_TEMP/test-stack.txt" || exit 0
+              sed -n '/^Call graph:/,/^Total number/p' "$RUNNER_TEMP/test-stack.txt" | head -100
+            fi
+          ) &
+          monitor=$!
+          trap 'kill "$monitor" 2>/dev/null || true' EXIT
+          NSUnbufferedIO=YES swift test
 
       - name: Verify both packages and capture the installed app
         env:

@@ -3,6 +3,14 @@ import SwiftUI
 
 enum AboutInfo {
     static let name = "QuickSwitch"
+    // Fetching the process icon through IconServices can block the main thread.
+    @MainActor static let icon: NSImage = {
+        if let url = Bundle.main.url(forResource: "AppIcon", withExtension: "icns"),
+           let image = NSImage(contentsOf: url) { return image }
+        return NSImage(systemSymbolName: "rectangle.on.rectangle", accessibilityDescription: name)
+            ?? NSImage(size: NSSize(width: 88, height: 88))
+    }()
+
     static let website = URL(string: "https://projects.devlin.ph/apps/quickswitch")!
     static let repository = URL(string: "https://github.com/iamdevlinph/macos-app-switch")!
     static let author = URL(string: "https://github.com/iamdevlinph")!
@@ -21,7 +29,7 @@ struct AboutView: View {
     var body: some View {
         VStack(spacing: 16) {
             VStack(spacing: 5) {
-                Image(nsImage: NSApp.applicationIconImage)
+                Image(nsImage: AboutInfo.icon)
                     .resizable()
                     .interpolation(.high)
                     .scaledToFit()

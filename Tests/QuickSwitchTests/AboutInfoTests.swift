@@ -24,6 +24,10 @@ final class AboutInfoTests: XCTestCase {
             let release = UpdateAction(isConfigured: true) { checks += 1 }
             let withoutButton = AboutWindow.make(updates: development)
             let withButton = AboutWindow.make(updates: release)
+            defer {
+                withoutButton.close()
+                withButton.close()
+            }
             XCTAssertGreaterThan(withButton.frame.height, withoutButton.frame.height)
             XCTAssertEqual(withButton.frame.width, withoutButton.frame.width)
             development.perform()
