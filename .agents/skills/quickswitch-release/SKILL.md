@@ -9,6 +9,18 @@ Run commands from the repository root. Preparing a release does not authorize pu
 
 ## Signing setup
 
+In the repository’s **Settings → Environments**, create `macos-release`, restrict deployments to the `main` branch and add these environment secrets. Check names only with `gh secret list --env macos-release --json name`.
+
+| Secret | Value |
+| --- | --- |
+| `APPLE_CERTIFICATE_BASE64` | Base64 of the password-protected Developer ID Application `.p12` export, including its private key |
+| `APPLE_CERTIFICATE_PASSWORD` | Password used to export the `.p12` |
+| `APPLE_ID` | Apple Account email for notarization |
+| `APPLE_APP_SPECIFIC_PASSWORD` | App-specific password for `notarytool` |
+| `APPLE_TEAM_ID` | Team ID on the Developer ID Application certificate |
+
+Give only the Developer ID signing and notarization step access to Apple credentials. Give only the Sparkle signing step access to the Sparkle private key. Preserve the existing Sparkle key pair across the switch to Developer ID and future certificate renewals. Local builds use ad hoc signing and skip notarization.
+
 The official release uses the public `iamdevlinph/macos-app-switch` repo. Check that the Actions variable `SPARKLE_PUBLIC_KEY` and the Actions secret `SPARKLE_PRIVATE_KEY` are configured before the final push. Inspect names only with `gh variable list --json name` and `gh secret list --json name`, or confirm setup with the maintainer if the connection lacks access. If missing, have the owner run `bash scripts/setup-sparkle.sh` on their Mac with authenticated GitHub CLI. The script creates or reuses the `ph.devlin.QuickSwitch` signing key in Keychain.
 
 Preserve that key and its encrypted backup. Never paste a private key, commit it, or replace it to resolve a signing failure. Installed copies require the original signature. If upgrading Sparkle, verify the upstream SwiftPM checksum and update the version and checksum in both `Package.swift` and the setup script. Keep the bundle identifier and stable public feed URL unchanged.
@@ -40,7 +52,9 @@ Preserve that key and its encrypted backup. Never paste a private key, commit it
 
 Add `[skip ci]` to every non-release commit. Push those commits separately before the release. Only the final push to `main` should change `VERSION`. Omit the skip marker from the release commit. Include the notes and all intended changes in that push. Recheck the remote branch and respect repository protections. Do not push a tag, start a second run or upload an Actions artifact.
 
-Monitor `.github/workflows/release.yml`. The single macOS job embeds the public key, checks the app in both packages and captures the running app with sample shortcuts. Only the signing step receives the private key. It signs the ZIP and appcast and verifies both signatures, the bundle identifier, version, notes, ZIP size and download URL. Stop on verification errors.
+Monitor `.github/workflows/release.yml`. The single macOS job embeds the public key, checks the app in both packages and captures the running app with sample shortcuts.
+
+Require Developer ID signatures with secure timestamps and hardened runtime for the app and its nested code. Verify Apple accepted both the app and DMG, their stapled tickets validate and Gatekeeper accepts the DMG and the app from each package. Stop on any failure. Only then sign the final ZIP and appcast with the Sparkle private key. Verify both Sparkle signatures, the bundle identifier, version, notes, ZIP size and download URL before publication.
 
 After publication, verify the following.
 
@@ -50,6 +64,6 @@ After publication, verify the following.
 
 After a successful release or screenshot refresh, follow [sync-product-page](../sync-product-page/SKILL.md). Reuse the verified tag and images. Report the page status separately, including any remaining mismatch. A site failure does not invalidate the release or warrant a retry of the macOS job.
 
-Link the DMG first. Report the release URL, commit, checks and any remaining issue. Users on v0.2.0 or earlier need one manual upgrade before automatic updates work.
+Link the DMG first. Report the release URL, commit, checks and any remaining issue. Users on v0.2.0 or earlier need one manual upgrade before automatic updates work. Upgrading from an ad hoc build to v0.5.0 or later may require granting Accessibility access again.
 
 If the build failed before publication, fix the cause and keep the same version. A correction that leaves `VERSION` unchanged needs one manual workflow dispatch on `main` after the final fix. Check that no run is active and that the release is still unpublished first. If the tag already exists at another commit or a draft was left behind, reconcile that state before retrying. Never overwrite a published release.

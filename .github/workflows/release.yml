@@ -17,7 +17,8 @@ jobs:
   release:
     if: github.ref == 'refs/heads/main' && github.repository == 'iamdevlinph/macos-app-switch'
     runs-on: macos-15
-    timeout-minutes: 10
+    environment: macos-release
+    timeout-minutes: 300
     env:
       SPARKLE_PUBLIC_KEY: ${{ vars.SPARKLE_PUBLIC_KEY }}
     steps:
@@ -30,8 +31,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SIGNING_CONFIGURED: ${{ secrets.SPARKLE_PRIVATE_KEY != '' }}
+          APPLE_CONFIGURED: >-
+            ${{ secrets.APPLE_CERTIFICATE_BASE64 != '' &&
+                secrets.APPLE_CERTIFICATE_PASSWORD != '' &&
+                secrets.APPLE_ID != '' &&
+                secrets.APPLE_APP_SPECIFIC_PASSWORD != '' &&
+                secrets.APPLE_TEAM_ID != '' }}
         run: |
           set -euo pipefail
+          if [[ "$APPLE_CONFIGURED" != true ]]; then
+            echo "::error::Configure all five Apple signing and notarization secrets in macos-release before publishing."
+            exit 1
+          fi
           if [[ "$SIGNING_CONFIGURED" != true || -z "$SPARKLE_PUBLIC_KEY" ]]; then
             echo "::error::Run scripts/setup-sparkle.sh on the maintainer's Mac first."
             exit 1
@@ -52,6 +63,15 @@ jobs:
         env:
           QUICKSWITCH_SCREENSHOTS: ${{ runner.temp }}/settings
         run: bash scripts/package.sh
+
+      - name: Sign with Developer ID, notarize and check Gatekeeper
+        env:
+          APPLE_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: bash scripts/signing-helper.sh "QuickSwitch.app" "dist/QuickSwitch-$VERSION.zip" "dist/QuickSwitch-$VERSION.dmg"
 
       - name: Sign and verify the Sparkle update and feed
         env:

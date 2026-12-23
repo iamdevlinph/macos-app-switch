@@ -26,9 +26,11 @@ Captured from the running Mac app with sample shortcuts.
 
 To start QuickSwitch automatically, enable **Start at login**. If macOS asks for approval, check **System Settings → General → Login Items**.
 
-The DMG and optional ZIP contain the same ad hoc signed app. QuickSwitch has no Apple notarization. If macOS can’t verify the developer, first confirm you downloaded the expected release from this repository. If you trust the app and know it hasn't been modified, try opening it once, then go to **System Settings → Privacy & Security → Open Anyway** and confirm. macOS saves the exception for that copy. You can also review the source and [build locally](#build-on-a-mac). Stop if macOS reports damage or malware. See [Apple’s guidance on opening apps safely](https://support.apple.com/102445).
+Starting with v0.5.0, both downloads contain the same app, signed with Developer ID and notarized by Apple. If you upgrade from an earlier release, macOS may ask you to allow QuickSwitch again in **System Settings → Privacy & Security → Accessibility**.
 
 Closing the window keeps shortcuts active. Use the overlapping tiles marked ⌥ in the menu bar to return to settings. A warning triangle appears when something needs attention. If you hide that icon, open QuickSwitch again from Finder or Spotlight.
+
+Choose **About QuickSwitch** in the menu bar or open the **About** tab in Settings to see the app icon, current version and links to **Project Website**, **GitHub Repository** and [@iamdevlinph](https://github.com/iamdevlinph).
 
 ## Updates
 
@@ -46,7 +48,7 @@ QuickSwitch checks GitHub for new releases daily by default. Sparkle verifies th
 
 A small preview at the center of the screen shows the destination app’s icon for about 0.6 seconds when you open or switch apps. Pressing another shortcut replaces the icon immediately. The preview ignores clicks and keeps keyboard focus with your apps. It skips the fade when Reduce Motion is on. Hiding the active app clears the preview.
 
-Automatic and Manual shortcuts work together. When a manual assignment overrides a Dock shortcut, QuickSwitch shows a warning. The **About** tab links to this project on GitHub.
+Automatic and Manual shortcuts work together. When a manual assignment overrides a Dock shortcut, QuickSwitch shows a warning.
 
 Keys follow their physical positions, so switching layouts can change the character printed by a key. Clear ⌥E if you use it to type accents.
 
@@ -76,7 +78,7 @@ bash scripts/package.sh
 open "dist/QuickSwitch-$(cat VERSION).dmg"
 ```
 
-Local builds omit the updater controls unless you set `SPARKLE_PUBLIC_KEY`. Building and testing never require a private key.
+Local builds use ad hoc signing, skip notarization and omit the updater controls unless you set `SPARKLE_PUBLIC_KEY`. Building and testing never require a private key.
 
 The script builds both architectures, bundles the pinned Sparkle framework and signs the app locally. It verifies the ZIP, mounts the DMG read-only, checks the Applications link and copies the app into a temporary folder. After ejecting, it verifies the copy’s signature, version, architectures and executable bytes.
 
@@ -84,11 +86,11 @@ Run the bundled app to test login behavior. For a manual check, pin two apps and
 
 ## Release
 
-The maintainer runs `bash scripts/setup-sparkle.sh` once on a Mac signed into GitHub CLI. This creates or reuses the QuickSwitch signing key in the login Keychain, sets the Actions variable `SPARKLE_PUBLIC_KEY` and stores `SPARKLE_PRIVATE_KEY` as an Actions secret. Keep an encrypted backup of the key. Losing it can require users to reinstall manually.
+The maintainer runs `bash scripts/setup-sparkle.sh` once on a Mac signed into GitHub CLI. This creates or reuses the QuickSwitch signing key in the login Keychain, sets the Actions variable `SPARKLE_PUBLIC_KEY` and stores `SPARKLE_PRIVATE_KEY` as an Actions secret. Keep an encrypted backup and retain the same Sparkle key when changing Apple signing certificates.
 
 Use the [QuickSwitch release skill](.agents/skills/quickswitch-release/SKILL.md) to update `VERSION` and `RELEASE_NOTES.md`. The [release workflow](.github/workflows/release.yml) uses the same notes for GitHub Releases and Sparkle.
 
-Put `[skip ci]` on every non-release commit and push those commits separately. The final push to `main` changing `VERSION` runs one macOS job. It tests the app, captures the settings windows, signs the update and publishes the DMG, ZIP and signed `appcast.xml` directly to GitHub Releases. It verifies the downloads and refreshes the screenshots on the `screenshots` branch. There are no Actions artifacts or caches. Use a manual run on `main` only to retry an unpublished version.
+Put `[skip ci]` on every non-release commit and push those commits separately. The final push to `main` changing `VERSION` runs one macOS job. It tests the app, captures the settings windows and uses the `macos-release` environment to sign and notarize the app and DMG. Sparkle signs the final ZIP and `appcast.xml`. The job publishes all three files directly to GitHub Releases, verifies the downloads and refreshes the screenshots on the `screenshots` branch. There are no Actions artifacts or caches. Use a manual run on `main` only to retry an unpublished version.
 
 ## License
 

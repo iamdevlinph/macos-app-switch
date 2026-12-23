@@ -39,6 +39,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
     private var actionNotice: String?
     private var statusItem: NSStatusItem?
     private var window: NSWindow?
+    private lazy var aboutWindow = AboutWindow.make()
     private var monitor: Any?
     private var timer: Timer?
 
@@ -185,12 +186,18 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
         }
     }
 
+    @objc private func showAbout() {
+        cancelRecording()
+        aboutWindow.show()
+    }
+
     private func updateMenu() {
         if let statusItem { NSStatusBar.system.removeStatusItem(statusItem) }
         statusItem = nil
         guard showMenuBarIcon else { return }
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         let menu = NSMenu()
+        menu.addItem(withTitle: "About QuickSwitch", action: #selector(showAbout), keyEquivalent: "").target = self
         menu.addItem(withTitle: "QuickSwitch Settings…", action: #selector(showSettings), keyEquivalent: ",").target = self
         if let updateController {
             menu.addItem(withTitle: updateTitle, action: #selector(SPUStandardUpdaterController.checkForUpdates(_:)),

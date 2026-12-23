@@ -29,14 +29,7 @@ struct SettingsView: View {
             switch tab {
             case .automatic: automaticPane
             case .manual: manualPane
-            case .about:
-                Link(destination: URL(string: "https://github.com/iamdevlinph/macos-app-switch")!) {
-                    HStack(spacing: 4) {
-                        Text("QuickSwitch on GitHub")
-                        Image(systemName: "arrow.up.right").accessibilityHidden(true)
-                    }
-                }
-                .padding(.vertical, 18)
+            case .about: AboutView()
             }
 
             if tab != .about, let message = controller.notice {
@@ -49,10 +42,12 @@ struct SettingsView: View {
 
             Divider()
             HStack {
-                let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
-                Text(version.map { "QuickSwitch \($0)" } ?? "QuickSwitch")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                if tab != .about {
+                    let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+                    Text(version.map { "QuickSwitch \($0)" } ?? "QuickSwitch")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 Spacer()
                 Button("Quit QuickSwitch") { NSApp.terminate(nil) }
             }
