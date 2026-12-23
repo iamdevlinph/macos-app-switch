@@ -29,7 +29,7 @@ struct SettingsView: View {
             switch tab {
             case .automatic: automaticPane
             case .manual: manualPane
-            case .about: AboutView()
+            case .about: AboutView(updates: controller.updates)
             }
 
             if tab != .about, let message = controller.notice {
@@ -104,14 +104,13 @@ struct SettingsView: View {
                         .font(.callout)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    if controller.updatesConfigured {
+                    if controller.updates.isConfigured {
                         Divider()
                         HStack(spacing: 10) {
                             Text("Automatic updates")
                             Spacer()
-                            Button(controller.updateTitle) { controller.checkForUpdates() }
+                            UpdateButton(action: controller.updates)
                                 .controlSize(.small)
-                                .disabled(!controller.canCheckForUpdates)
                             Toggle("Automatic updates", isOn: Binding(
                                 get: { controller.automaticallyUpdates },
                                 set: { controller.setAutomaticUpdates($0) }

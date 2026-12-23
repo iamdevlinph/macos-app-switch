@@ -36,7 +36,9 @@ Choose **About QuickSwitch** in the menu bar or open the **About** tab in Settin
 
 **Coming from v0.2.0 or earlier?** Install v0.3.0 or later from the DMG once. Choose **Replace** when Finder asks. Your existing shortcuts carry over.
 
-QuickSwitch checks GitHub for new releases daily by default. Sparkle verifies the signed feed and ZIP, downloads updates in the background and normally installs them when QuickSwitch quits. You may be asked to relaunch or approve installation. Use **Check for Updates…** from the menu bar or the **Automatic** tab to check now. Turn off **Automatic updates** in that tab to manage updates manually.
+QuickSwitch checks GitHub for new releases daily by default. Sparkle verifies the signed feed and ZIP, downloads updates in the background and normally installs them when QuickSwitch quits. You may be asked to relaunch or approve installation. Turn off **Automatic updates** in **Settings → Automatic** to manage updates manually.
+
+To check now, choose **Check for Updates…** below the version in **About QuickSwitch** or **Settings → About**. The same command is available in the menu bar and **Settings → Automatic**. When an update is ready, the command changes to **Install Update…**.
 
 ## Shortcuts
 

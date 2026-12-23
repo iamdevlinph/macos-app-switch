@@ -16,6 +16,8 @@ enum AboutInfo {
 
 @MainActor
 struct AboutView: View {
+    let updates: UpdateAction
+
     var body: some View {
         VStack(spacing: 16) {
             VStack(spacing: 5) {
@@ -27,6 +29,10 @@ struct AboutView: View {
                     .accessibilityHidden(true)
                 Text(AboutInfo.name).font(.title.bold())
                 Text(AboutInfo.versionLabel()).foregroundStyle(.secondary)
+                if updates.isConfigured {
+                    UpdateButton(action: updates)
+                        .padding(.top, 5)
+                }
             }
             Link("@iamdevlinph", destination: AboutInfo.author)
                 .help("View @iamdevlinph on GitHub")
@@ -54,8 +60,8 @@ struct AboutView: View {
 
 @MainActor
 final class AboutWindow: NSWindow {
-    static func make() -> AboutWindow {
-        let view = NSHostingView(rootView: AboutView())
+    static func make(updates: UpdateAction) -> AboutWindow {
+        let view = NSHostingView(rootView: AboutView(updates: updates))
         let window = AboutWindow(contentRect: NSRect(origin: .zero, size: view.fittingSize),
                                  styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.contentView = view

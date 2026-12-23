@@ -19,11 +19,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
     @Published private(set) var recordingID: UUID?
     @Published private(set) var notice: String?
     @Published private(set) var automaticallyUpdates = true
-    @Published private(set) var updateReady = false
-    @Published private(set) var canCheckForUpdates = true
 
     // Local builds without the release public key never contact the feed.
-    let updatesConfigured = Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") != nil
+    private(set) lazy var updates = UpdateAction(
+        isConfigured: Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") != nil
+    ) { [weak self] in self?.updateController?.checkForUpdates(nil) }
     private var updateController: SPUStandardUpdaterController?
     private var capturingSettings = false
 
@@ -39,7 +39,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
     private var actionNotice: String?
     private var statusItem: NSStatusItem?
     private var window: NSWindow?
-    private lazy var aboutWindow = AboutWindow.make()
+    private lazy var aboutWindow = AboutWindow.make(updates: updates)
     private var monitor: Any?
     private var timer: Timer?
 
@@ -71,12 +71,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
             bindings = [.finder]
         }
         hotKeys.onPress = { [weak self] key in self?.trigger(key) }
-        if updatesConfigured {
+        if updates.isConfigured {
             let controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil,
                                                           userDriverDelegate: self)
             updateController = controller
             let updater = controller.updater
-            updater.publisher(for: \.canCheckForUpdates).assign(to: &$canCheckForUpdates)
+            updater.publisher(for: \.canCheckForUpdates).assign(to: &updates.$canCheck)
             updater.publisher(for: \.automaticallyChecksForUpdates)
                 .combineLatest(updater.publisher(for: \.automaticallyDownloadsUpdates))
                 .map { $0 && $1 }
@@ -200,7 +200,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
         menu.addItem(withTitle: "About QuickSwitch", action: #selector(showAbout), keyEquivalent: "").target = self
         menu.addItem(withTitle: "QuickSwitch Settings…", action: #selector(showSettings), keyEquivalent: ",").target = self
         if let updateController {
-            menu.addItem(withTitle: updateTitle, action: #selector(SPUStandardUpdaterController.checkForUpdates(_:)),
+            menu.addItem(withTitle: updates.title, action: #selector(SPUStandardUpdaterController.checkForUpdates(_:)),
                          keyEquivalent: "").target = updateController
         }
         menu.addItem(.separator())
@@ -234,7 +234,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
         let dockMessage = dockUnavailable && !modifiers.isEmpty
             ? "Can’t read the Dock order. Retrying automatically." : nil
         notice = actionNotice ?? registrationNotice ?? dockMessage ?? loginMessage
-        statusItem?.button?.toolTip = notice ?? (updateReady ? "QuickSwitch update available" : "QuickSwitch")
+        statusItem?.button?.toolTip = notice ?? (updates.isReady ? "QuickSwitch update available" : "QuickSwitch")
         statusItem?.button?.image = notice == nil ? MenuBarIcon.normal : MenuBarIcon.warning
     }
 
@@ -360,13 +360,6 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
 }
 
 extension AppController: SPUStandardUserDriverDelegate {
-    var updateTitle: String { updateReady ? "Install Update…" : "Check for Updates…" }
-
-    func checkForUpdates() {
-        guard canCheckForUpdates else { return }
-        updateController?.checkForUpdates(nil)
-    }
-
     func setAutomaticUpdates(_ enabled: Bool) {
         guard let updater = updateController?.updater else { return }
         updater.automaticallyChecksForUpdates = enabled
@@ -378,13 +371,13 @@ extension AppController: SPUStandardUserDriverDelegate {
 
     func standardUserDriverWillHandleShowingUpdate(_ handleShowingUpdate: Bool, forUpdate update: SUAppcastItem,
                                                   state: SPUUserUpdateState) {
-        updateReady = true
+        updates.isReady = true
         updateMenu()
     }
 
     func standardUserDriverWillFinishUpdateSession() {
-        guard updateReady else { return }
-        updateReady = false
+        guard updates.isReady else { return }
+        updates.isReady = false
         updateMenu()
     }
 }
