@@ -10,9 +10,22 @@ permissions:
 
 concurrency:
   group: quickswitch-release
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before == '2bb09960f20970ba6366d74c7573f244ae1e85a8' && github.event.head_commit.message == 'Stop stalled QuickSwitch v0.6.0 tests and validate the release files' }}
 
 jobs:
+  validate-retry:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.before == '2bb09960f20970ba6366d74c7573f244ae1e85a8' && github.event.head_commit.message == 'Stop stalled QuickSwitch v0.6.0 tests and validate the release files'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: python3 .agents/skills/quickswitch-release/bump.py --check
+      - run: python3 .agents/skills/quickswitch-release/test_release.py
+
   release:
     if: >-
       github.ref == 'refs/heads/main' && github.repository == 'iamdevlinph/macos-app-switch' &&
