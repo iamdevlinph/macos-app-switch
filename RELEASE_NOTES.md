@@ -1,1 +1,3 @@
-- Check for updates right below the version number in **About QuickSwitch** or **Settings → About**. When an update is ready, the button changes to **Install Update…**.
+- Open **Shortcuts** in the menu bar to see what each key opens. Click an app to switch to it, or check which manual shortcuts override Dock positions.
+- Choose **Pause Shortcuts** to use those keys in another app. Resume from the menu bar or Settings, or relaunch QuickSwitch.
+- Turn off **Show app icon preview** in **Settings → Automatic** to switch apps without the on-screen icon.
