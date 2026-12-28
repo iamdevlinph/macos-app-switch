@@ -29,6 +29,14 @@ struct SettingsView: View {
             .frame(width: 276)
             .onChange(of: tab) { _, _ in controller.cancelRecording() }
 
+            if controller.shortcutsPaused {
+                HStack {
+                    Label("Shortcuts paused", systemImage: "pause.circle")
+                    Spacer()
+                    Button("Resume Shortcuts") { controller.toggleShortcutPause() }
+                }
+            }
+
             switch tab {
             case .automatic: automaticPane
             case .manual: manualPane
@@ -83,6 +91,12 @@ struct SettingsView: View {
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    Divider()
+                    Toggle(isOn: Binding(
+                        get: { controller.showAppPreview }, set: { controller.setShowAppPreview($0) }
+                    )) {
+                        Text("Show app icon preview").frame(maxWidth: .infinity, alignment: .leading)
                     }
                     Divider()
                     Toggle(isOn: Binding(

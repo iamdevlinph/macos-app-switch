@@ -12,6 +12,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
     @Published private(set) var modifiers: Modifiers = .option
     @Published private(set) var launchAtLogin = false
     @Published private(set) var showMenuBarIcon = true
+    @Published private(set) var showAppPreview = true
+    @Published private var shortcuts = ShortcutSession()
+    var shortcutsPaused: Bool { shortcuts.paused }
     @Published private(set) var cycleWindows = WindowCyclingPreferences.defaultEnabled
     @Published private(set) var hasAccessibilityAccess = false
     @Published private(set) var dockApps: [URL] = []
@@ -32,12 +35,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
     private lazy var cyclingPreferences = WindowCyclingPreferences(defaults: .standard)
     private var windowCycler: WindowCycler?
     private var latestRequest = UUID()
-    private var targets: [KeyChord: ShortcutPlan.Target] = [:]
     private var failed = Set<KeyChord>()
     private var dockUnavailable = false
     private var registrationNotice: String?
     private var actionNotice: String?
     private var statusItem: NSStatusItem?
+    private weak var pauseItem: NSMenuItem?
     private var window: NSWindow?
     private lazy var aboutWindow = AboutWindow.make(updates: updates)
     private var monitor: Any?
@@ -59,6 +62,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
         modifiers = Modifiers(rawValue: UInt32(truncatingIfNeeded: defaults.integer(forKey: "modifiers")))
             .intersection([.control, .option, .shift, .command])
         showMenuBarIcon = defaults.bool(forKey: "showMenuBarIcon")
+        showAppPreview = preview.isEnabled
         cycleWindows = cyclingPreferences.enabled
         refreshWindowAccess()
         if let data = defaults.data(forKey: "bindings") {
@@ -159,6 +163,25 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
         updateMenu()
     }
 
+    func setShowAppPreview(_ enabled: Bool) {
+        preview.isEnabled = enabled
+        showAppPreview = enabled
+    }
+
+    private var pauseTitle: String { shortcutsPaused ? "Resume Shortcuts" : "Pause Shortcuts" }
+
+    @objc func toggleShortcutPause() {
+        // Pause is session-only. Release the keys so other apps can use them.
+        shortcuts.paused.toggle()
+        pauseItem?.title = pauseTitle
+        latestRequest = UUID()
+        windowCycler = nil
+        preview.dismiss()
+        actionNotice = nil
+        cancelRecording()
+        refresh(reset: true)
+    }
+
     func setCycleWindows(_ enabled: Bool) {
         cycleWindows = enabled
         cyclingPreferences.enabled = enabled
@@ -197,6 +220,14 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
         guard showMenuBarIcon else { return }
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         let menu = NSMenu()
+        let list = menu.addItem(withTitle: "Shortcuts", action: nil, keyEquivalent: "")
+        let shortcutMenu = NSMenu(title: "Shortcuts")
+        shortcutMenu.delegate = self
+        list.submenu = shortcutMenu
+        let pause = menu.addItem(withTitle: pauseTitle, action: #selector(toggleShortcutPause), keyEquivalent: "")
+        pause.target = self
+        pauseItem = pause
+        menu.addItem(.separator())
         menu.addItem(withTitle: "About QuickSwitch", action: #selector(showAbout), keyEquivalent: "").target = self
         menu.addItem(withTitle: "QuickSwitch Settings…", action: #selector(showSettings), keyEquivalent: ",").target = self
         if let updateController {
@@ -234,6 +265,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
         let dockMessage = dockUnavailable && !modifiers.isEmpty
             ? "Can’t read the Dock order. Retrying automatically." : nil
         notice = actionNotice ?? registrationNotice ?? dockMessage ?? loginMessage
+        if shortcutsPaused {
+            statusItem?.button?.toolTip = "QuickSwitch shortcuts paused"
+            statusItem?.button?.image = MenuBarIcon.paused
+            return
+        }
         statusItem?.button?.toolTip = notice ?? (updates.isReady ? "QuickSwitch update available" : "QuickSwitch")
         statusItem?.button?.image = notice == nil ? MenuBarIcon.normal : MenuBarIcon.warning
     }
@@ -257,11 +293,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
     }
 
     private func syncKeys(reset: Bool = false) {
-        guard recordingID == nil else { return }
         let plan = ShortcutPlan(dock: dockApps, modifiers: modifiers, manual: bindings)
-        targets = plan.targets
-        failed = hotKeys.sync(Set(targets.keys), reset: reset)
-        let keys = failed.compactMap { targets[$0]?.shortcut.display }.sorted().joined(separator: ", ")
+        shortcuts.plan = plan
+        guard recordingID == nil else { return }
+        failed = hotKeys.sync(shortcuts.keysToRegister, reset: reset)
+        let keys = failed.compactMap { plan.targets[$0]?.shortcut.display }.sorted().joined(separator: ", ")
         if !failed.isEmpty {
             registrationNotice = "Unavailable shortcuts (\(keys)). Quit Snap or change conflicting shortcuts. Retrying automatically."
         } else if !plan.overrides.isEmpty {
@@ -284,7 +320,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
         guard recordingID == nil else { return }
         // Read again on press so a new Dock order takes effect between polls.
         if ShortcutPlan.digits.contains(Int(key.code)) { refresh() }
-        guard var target = targets[key] else { return }
+        guard let target = shortcuts.target(for: key) else { return }
+        performShortcut(target)
+    }
+
+    private func performShortcut(_ destination: ShortcutPlan.Target) {
+        var target = destination
         let request = UUID()
         latestRequest = request
         actionNotice = nil
@@ -356,6 +397,23 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
     private func hide(_ app: NSRunningApplication) {
         if !app.hide() { actionNotice = "Couldn’t hide \(app.localizedName ?? "this app")." }
         updateNotice()
+    }
+}
+
+extension AppController: NSMenuDelegate {
+    // Only the Shortcuts submenu uses this delegate. Refresh when it opens,
+    // including Dock edits made since the last five-second poll.
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        refresh()
+        ShortcutMenu.populate(menu, plan: shortcuts.plan, failed: failed, paused: shortcutsPaused || recordingID != nil,
+                              target: self, action: #selector(chooseShortcut(_:)))
+    }
+
+    @objc private func chooseShortcut(_ item: NSMenuItem) {
+        // Use the destination the user saw, even if the Dock changed while the menu was open.
+        guard !shortcutsPaused, recordingID == nil,
+              let target = item.representedObject as? ShortcutPlan.Target else { return }
+        performShortcut(target)
     }
 }
 

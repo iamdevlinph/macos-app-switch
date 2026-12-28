@@ -93,6 +93,7 @@ struct ShortcutPlan {
         var url: URL
         let bundleID: String?
         let shortcut: Shortcut
+        let replacedDockApp: URL?
 
         func action(frontURL: URL?, frontBundleID: String?, canCycle: Bool) -> Action {
             guard let frontURL,
@@ -108,18 +109,44 @@ struct ShortcutPlan {
 
     private(set) var targets: [KeyChord: Target] = [:]
     private(set) var overrides: [String] = []
+    private var dockKeys: [KeyChord] = []
+    private var manualKeys: [KeyChord] = []
+
+    // Keep Dock order (1 through 0) and the order of the Manual pane. Resolve
+    // both through the same map as the hot keys so an override appears once.
+    var dockTargets: [Target] { dockKeys.compactMap { targets[$0] } }
+    var manualTargets: [Target] { manualKeys.compactMap { targets[$0] } }
 
     init(dock: [URL], modifiers: Modifiers, manual: [AppBinding]) {
         if !modifiers.isEmpty {
             for (index, url) in dock.prefix(Self.digits.count).enumerated() {
                 let key = Shortcut(code: Self.digits[index], modifiers: modifiers, label: String((index + 1) % 10))
-                targets[key.chord] = Target(url: url, bundleID: nil, shortcut: key)
+                dockKeys.append(key.chord)
+                targets[key.chord] = Target(url: url, bundleID: nil, shortcut: key, replacedDockApp: nil)
             }
         }
+        let automatic = targets
         for binding in manual {
             guard let key = binding.shortcut, !key.chord.modifiers.isEmpty else { continue }
-            if let automatic = targets[key.chord] { overrides.append(automatic.shortcut.display) }
-            targets[key.chord] = Target(url: binding.url, bundleID: binding.bundleID, shortcut: key)
+            if let displaced = automatic[key.chord] {
+                overrides.append(displaced.shortcut.display)
+            } else if targets[key.chord] == nil {
+                manualKeys.append(key.chord)
+            }
+            targets[key.chord] = Target(url: binding.url, bundleID: binding.bundleID,
+                                        shortcut: key, replacedDockApp: automatic[key.chord]?.url)
         }
+    }
+}
+
+/// Keep the current assignments available for display while temporarily releasing every key.
+struct ShortcutSession {
+    var plan = ShortcutPlan(dock: [], modifiers: [], manual: [])
+    var paused = false
+
+    var keysToRegister: Set<KeyChord> { paused ? [] : Set(plan.targets.keys) }
+
+    func target(for key: KeyChord) -> ShortcutPlan.Target? {
+        paused ? nil : plan.targets[key]
     }
 }

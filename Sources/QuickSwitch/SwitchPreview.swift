@@ -11,6 +11,21 @@ final class SwitchPreview {
 
     private let icon = NSImageView(frame: NSRect(x: 10, y: 10, width: 112, height: 112))
     private var dismissal: Task<Void, Never>?
+    private let defaults: UserDefaults
+    private let enabledKey = "showAppPreview"
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
+
+    var isEnabled: Bool {
+        get { defaults.object(forKey: enabledKey) as? Bool ?? true }
+        set {
+            defaults.set(newValue, forKey: enabledKey)
+            if !newValue { dismiss() }
+        }
+    }
+
     private(set) lazy var panel: Panel = {
         let frame = NSRect(x: 0, y: 0, width: 132, height: 132)
         let window = Panel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel],
@@ -45,7 +60,7 @@ final class SwitchPreview {
     }
 
     func show(for appURL: URL) {
-        guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
+        guard isEnabled, let screen = NSScreen.main ?? NSScreen.screens.first else { return }
         dismissal?.cancel()
         icon.image = NSWorkspace.shared.icon(forFile: appURL.path)
         let layer = panel.contentView?.layer

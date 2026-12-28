@@ -44,4 +44,6 @@ enum MenuBarIcon {
 
     static let warning = NSImage(systemSymbolName: "exclamationmark.triangle",
                                  accessibilityDescription: "QuickSwitch needs attention") ?? normal
+    static let paused = NSImage(systemSymbolName: "pause.circle",
+                                accessibilityDescription: "QuickSwitch shortcuts paused") ?? normal
 }

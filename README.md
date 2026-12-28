@@ -12,7 +12,7 @@ QuickSwitch lets you open Mac apps, switch between their windows and hide them w
 
 | Automatic shortcuts | Manual shortcuts |
 | --- | --- |
-| <img src="https://raw.githubusercontent.com/iamdevlinph/macos-app-switch/screenshots/QuickSwitch-Automatic.png" width="472" alt="Automatic settings with Option selected for Dock shortcuts and automatic updates enabled"> | <img src="https://raw.githubusercontent.com/iamdevlinph/macos-app-switch/screenshots/QuickSwitch-Manual.png" width="472" alt="Manual settings in dark mode with example shortcuts for Finder, Mail, Notes and Terminal"> |
+| <img src="https://raw.githubusercontent.com/iamdevlinph/macos-app-switch/screenshots/QuickSwitch-Automatic.png" width="472" alt="Automatic settings with Option selected for Dock shortcuts and the app icon preview enabled"> | <img src="https://raw.githubusercontent.com/iamdevlinph/macos-app-switch/screenshots/QuickSwitch-Manual.png" width="472" alt="Manual settings in dark mode with example shortcuts for Finder, Mail, Notes and Terminal"> |
 
 Captured from the running Mac app with sample shortcuts.
 
@@ -48,13 +48,19 @@ To check now, choose **Check for Updates…** below the version in **About Quick
 | Modifier buttons | Select a combination of Shift, Control, Option and Command. Deselect all four to disable automatic shortcuts. |
 | Manual | Finder starts with ⌥E. Use **+** to choose an app, press a modifier and a key, or press Esc to cancel. Click a shortcut to change it, **×** to clear it or **−** to remove the selected row. |
 
-A small preview at the center of the screen shows the destination app’s icon for about 0.6 seconds when you open or switch apps. Pressing another shortcut replaces the icon immediately. The preview ignores clicks and keeps keyboard focus with your apps. It skips the fade when Reduce Motion is on. Hiding the active app clears the preview.
+To hide the icon that appears when switching apps, turn off **Show app icon preview** in **Settings → Automatic**. QuickSwitch remembers this choice on your Mac. The preview is on by default and shows the destination app for about 0.6 seconds. It ignores clicks, leaves keyboard focus with your apps and skips the fade when Reduce Motion is on.
 
 Automatic and Manual shortcuts work together. When a manual assignment overrides a Dock shortcut, QuickSwitch shows a warning.
 
 Keys follow their physical positions, so switching layouts can change the character printed by a key. Clear ⌥E if you use it to type accents.
 
 QuickSwitch registers only assigned combinations globally. It captures a new shortcut locally while its recorder is open. It saves preferences on this Mac and has no telemetry. It reads the Dock’s undocumented `persistent-apps` preference without modifying it. When that preference is unreadable, it retains the last good order and shows a warning. Manual shortcuts still work.
+
+### Check or pause shortcuts
+
+Open **Shortcuts** in the QuickSwitch menu bar menu to see what each key opens. The list refreshes when you open it. Dock shortcuts appear in order from 1 through 0, followed by your other manual shortcuts. If a manual shortcut takes over a Dock position, its entry names the app it replaced. You can click an entry even if another app has claimed its key combination.
+
+Choose **Pause Shortcuts** to give the keys back to other apps while you type accents, play a game or use a remote desktop. The menu bar icon changes to a pause symbol. You can edit your shortcuts while paused. Choose **Resume Shortcuts** in the menu or Settings to use the latest assignments. Quitting and reopening QuickSwitch also ends the pause.
 
 ### Cycle through application windows
 
@@ -85,6 +91,8 @@ Local builds use ad hoc signing, skip notarization and omit the updater controls
 The script builds both architectures, bundles the pinned Sparkle framework and signs the app locally. It verifies the ZIP, mounts the DMG read-only, checks the Applications link and copies the app into a temporary folder. After ejecting, it verifies the copy’s signature, version, architectures and executable bytes.
 
 Run the bundled app to test login behavior. For a manual check, pin two apps and swap them, try a duplicate shortcut, quit and reopen with the menu icon hidden, then test your shortcuts after waking the Mac. Switch quickly between a Dock app and a manual shortcut. Check that only the latest icon remains and that you can type in the destination app while it is visible.
+
+Compare **Shortcuts** with the Dock, override a number key in Manual and click the updated entry. Pause, rearrange the Dock and check that typing the shortcut reaches the active app. Resume from Settings and confirm the new order. Disable the app icon preview and verify that the preference survives a relaunch.
 
 ## Release
 

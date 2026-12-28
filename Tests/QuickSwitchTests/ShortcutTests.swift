@@ -62,6 +62,43 @@ final class ShortcutTests: XCTestCase {
         XCTAssertEqual(plan.targets.values.first?.shortcut.display, "⇧⌘1")
     }
 
+    func testListShowsOneEffectiveDestinationPerKeyAndKeepsDockOrder() {
+        let replacement = AppBinding(url: dock[11], shortcut: optionOne)
+        let finder = AppBinding.finder
+        let plan = ShortcutPlan(dock: dock, modifiers: .option,
+                                manual: [finder, replacement, AppBinding(url: dock[10])])
+        XCTAssertEqual(plan.dockTargets.map(\.shortcut.label), "1234567890".map { String($0) })
+        XCTAssertEqual(plan.dockTargets.first?.url, dock[11])
+        XCTAssertEqual(plan.dockTargets.first?.replacedDockApp, dock[0])
+        XCTAssertEqual(plan.manualTargets.map(\.url), [finder.url])
+        let listed = plan.dockTargets + plan.manualTargets
+        XCTAssertEqual(listed.count, plan.targets.count)
+        for entry in listed {
+            XCTAssertEqual(plan.targets[entry.shortcut.chord]?.url, entry.url)
+        }
+    }
+
+    func testPauseReleasesKeysAndResumeUsesTheLatestAssignments() {
+        let finder = AppBinding.finder
+        var session = ShortcutSession()
+        session.plan = ShortcutPlan(dock: [dock[0], dock[1]], modifiers: .option, manual: [finder])
+        XCTAssertEqual(session.keysToRegister.count, 3)
+        XCTAssertEqual(session.target(for: optionOne.chord)?.url, dock[0])
+        session.paused = true
+        XCTAssertTrue(session.keysToRegister.isEmpty)
+        XCTAssertNil(session.target(for: optionOne.chord))
+
+        // An edit or wake-up refresh during a pause must not reclaim any keys.
+        session.plan = ShortcutPlan(dock: [dock[1], dock[0]], modifiers: .option, manual: [])
+        XCTAssertTrue(session.keysToRegister.isEmpty)
+        XCTAssertNil(session.target(for: optionOne.chord))
+        XCTAssertEqual(session.plan.dockTargets.first?.url, dock[1])
+        session.paused = false
+        XCTAssertEqual(session.keysToRegister.count, 2)
+        XCTAssertEqual(session.target(for: optionOne.chord)?.url, dock[1])
+        XCTAssertFalse(ShortcutSession().paused)
+    }
+
     func testUserSettingsRoundTrip() throws {
         let original = [AppBinding.finder, AppBinding(url: dock[0], shortcut: optionOne)]
         let data = try JSONEncoder().encode(original)
