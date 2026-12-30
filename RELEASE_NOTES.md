@@ -1,3 +1,3 @@
-- Open **Shortcuts** in the menu bar to see what each key opens. Click an app to switch to it, or check which manual shortcuts override Dock positions.
-- Choose **Pause Shortcuts** to use those keys in another app. Resume from the menu bar or Settings, or relaunch QuickSwitch.
-- Turn off **Show app icon preview** in **Settings → Automatic** to switch apps without the on-screen icon.
+- When window cycling is on, pressing a shortcut again keeps the app visible if QuickSwitch loses Accessibility access or can’t read the window list. A single eligible window still hides as usual.
+- QuickSwitch checks access again after wake and retries interrupted window reads. Once access returns, cycling resumes on the next shortcut.
+- Open **QuickSwitch Settings → Automatic** for help if macOS stops allowing window switching.
