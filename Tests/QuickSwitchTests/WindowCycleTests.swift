@@ -27,9 +27,15 @@ final class WindowCycleTests: XCTestCase {
         XCTAssertEqual(cycle.action(windows: [3, 1]) { $0 == 1 }, .raise(3))
     }
 
-    func testSingleWindowAndNoWindowsKeepHideBehavior() {
+    func testEmptyWindowListDoesNotCountAsASingleWindow() {
         var cycle = WindowCycle<Int>(same: ==)
-        XCTAssertEqual(cycle.action(windows: []) { _ in false }, .hide)
+        XCTAssertEqual(cycle.action(windows: []) { _ in false }, .unavailable)
+        XCTAssertEqual(cycle.action(windows: [1, 2]) { $0 == 1 }, .raise(2))
+        XCTAssertEqual(cycle.action(windows: []) { _ in false }, .unavailable)
+    }
+
+    func testSingleWindowKeepsHideBehavior() {
+        var cycle = WindowCycle<Int>(same: ==)
         XCTAssertEqual(cycle.action(windows: [1, 1]) { $0 == 1 }, .hide)
         XCTAssertEqual(cycle.action(windows: [1]) { $0 == 1 }, .hide)
     }

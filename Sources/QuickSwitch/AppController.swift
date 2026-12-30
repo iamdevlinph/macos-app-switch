@@ -16,7 +16,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
     @Published private var shortcuts = ShortcutSession()
     var shortcutsPaused: Bool { shortcuts.paused }
     @Published private(set) var cycleWindows = WindowCyclingPreferences.defaultEnabled
-    @Published private(set) var hasAccessibilityAccess = false
+    @Published private(set) var windowAccess = WindowAccess.missing
     @Published private(set) var dockApps: [URL] = []
     @Published private(set) var bindings: [AppBinding] = []
     @Published private(set) var recordingID: UUID?
@@ -34,6 +34,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
     private let preview = SwitchPreview()
     private lazy var cyclingPreferences = WindowCyclingPreferences(defaults: .standard)
     private var windowCycler: WindowCycler?
+    private var cycleRequests: [UUID: Task<Void, Never>] = [:]
     private var latestRequest = UUID()
     private var failed = Set<KeyChord>()
     private var dockUnavailable = false
@@ -50,7 +51,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
         let arguments = CommandLine.arguments
         if arguments.count == 3, arguments[1] == "--capture-settings" {
             capturingSettings = true
-            hasAccessibilityAccess = true // Sample state only. Never query or prompt in capture mode.
+            windowAccess = .granted // Sample state only. Never query or prompt in capture mode.
             bindings = SettingsCapture.examples
             dockApps = bindings.dropFirst().map(\.url)
             SettingsCapture.run(controller: self, directory: URL(fileURLWithPath: arguments[2], isDirectory: true))
@@ -91,8 +92,13 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
         refresh(reset: true)
 
         let center = NSWorkspace.shared.notificationCenter
-        for name in [NSWorkspace.didWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification] {
+        for name in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification,
+                     NSWorkspace.sessionDidBecomeActiveNotification] {
             center.addObserver(self, selector: #selector(recover), name: name, object: nil)
+        }
+        for name in [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification,
+                     NSWorkspace.sessionDidResignActiveNotification] {
+            center.addObserver(self, selector: #selector(suspendCycling), name: name, object: nil)
         }
         NotificationCenter.default.addObserver(self, selector: #selector(recover),
             name: NSTextInputContext.keyboardSelectionDidChangeNotification, object: nil)
@@ -115,6 +121,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
 
     func applicationWillTerminate(_ notification: Notification) {
         timer?.invalidate()
+        resetWindowCycle()
         preview.dismiss()
         if let monitor { NSEvent.removeMonitor(monitor) }
         hotKeys.shutdown()
@@ -152,7 +159,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
         NSApp.activate()
         if window?.isMiniaturized == true { window?.deminiaturize(nil) }
         window?.makeKeyAndOrderFront(nil)
-        if cyclingPreferences.takeInitialPrompt(hasAccess: hasAccessibilityAccess) {
+        if cyclingPreferences.takeInitialPrompt(hasAccess: windowAccess.isTrusted) {
             requestWindowAccess()
         }
     }
@@ -175,7 +182,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
         shortcuts.paused.toggle()
         pauseItem?.title = pauseTitle
         latestRequest = UUID()
-        windowCycler = nil
+        resetWindowCycle()
         preview.dismiss()
         actionNotice = nil
         cancelRecording()
@@ -185,28 +192,34 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
     func setCycleWindows(_ enabled: Bool) {
         cycleWindows = enabled
         cyclingPreferences.enabled = enabled
-        windowCycler = nil
+        resetWindowCycle()
         actionNotice = nil
         if enabled {
             requestWindowAccess()
         } else {
-            hasAccessibilityAccess = false
+            windowAccess = .missing
         }
         updateNotice()
     }
 
     private func requestWindowAccess() {
         let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
-        hasAccessibilityAccess = AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary)
+        windowAccess = AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary) ? .granted : .missing
     }
 
     private func refreshWindowAccess() {
         guard cycleWindows else { return }
-        let trusted = AXIsProcessTrusted()
-        if trusted != hasAccessibilityAccess {
-            hasAccessibilityAccess = trusted
-            windowCycler = nil
-        }
+        let access = windowAccess.refreshed(trusted: AXIsProcessTrusted())
+        guard access != windowAccess else { return }
+        windowAccess = access
+        if !access.isTrusted { resetWindowCycle() }
+        updateNotice()
+    }
+
+    private func resetWindowCycle() {
+        for request in cycleRequests.values { request.cancel() }
+        cycleRequests.removeAll()
+        windowCycler = nil
     }
 
     @objc private func showAbout() {
@@ -264,7 +277,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
         let loginMessage = needsApproval ? "Allow QuickSwitch in System Settings → General → Login Items." : nil
         let dockMessage = dockUnavailable && !modifiers.isEmpty
             ? "Can’t read the Dock order. Retrying automatically." : nil
-        notice = actionNotice ?? registrationNotice ?? dockMessage ?? loginMessage
+        let accessMessage = windowAccess.needsHelp
+            ? "Window cycling needs Accessibility access. Check QuickSwitch Settings → Automatic."
+            : nil
+        notice = actionNotice ?? accessMessage ?? registrationNotice ?? dockMessage ?? loginMessage
         if shortcutsPaused {
             statusItem?.button?.toolTip = "QuickSwitch shortcuts paused"
             statusItem?.button?.image = MenuBarIcon.paused
@@ -275,10 +291,19 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
     }
 
     @objc private func tick(_ timer: Timer) {
-        if window?.isVisible == true { refreshWindowAccess() }
+        if window?.isVisible == true || windowAccess == .lost || windowAccess == .denied { refreshWindowAccess() }
         refresh()
     }
-    @objc private func recover(_ notification: Notification) { refresh(reset: true) }
+
+    @objc private func suspendCycling(_ notification: Notification) { resetWindowCycle() }
+
+    @objc private func recover(_ notification: Notification) {
+        if notification.name != NSTextInputContext.keyboardSelectionDidChangeNotification {
+            resetWindowCycle()
+            refreshWindowAccess()
+        }
+        refresh(reset: true)
+    }
 
     private func refresh(reset: Bool = false) {
         let snapshot: [URL]? = modifiers.isEmpty ? [] : DockReader.read()
@@ -339,7 +364,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
         if let front = workspace.frontmostApplication {
             refreshWindowAccess()
             switch target.action(frontURL: front.bundleURL, frontBundleID: front.bundleIdentifier,
-                                 canCycle: cycleWindows && hasAccessibilityAccess) {
+                                 canCycle: cycleWindows) {
             case .open: break
             case .hide:
                 preview.dismiss()
@@ -351,7 +376,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
                 return
             }
         }
-        windowCycler = nil
+        resetWindowCycle()
         updateNotice()
         if FileManager.default.fileExists(atPath: url.path) {
             preview.show(for: url)
@@ -375,22 +400,43 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate, Ob
 
     private func cycle(_ app: NSRunningApplication, request: UUID) {
         let pid = app.processIdentifier
-        if windowCycler?.pid != pid { windowCycler = WindowCycler(pid: pid) }
+        if windowCycler?.pid != pid {
+            resetWindowCycle()
+            windowCycler = WindowCycler(pid: pid)
+        }
         guard let cycler = windowCycler else { return }
-        Task { [weak self] in
-            let result = await cycler.advance()
-            guard let self, self.windowCycler === cycler, self.latestRequest == request,
-                  NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return }
-            switch result {
-            case .hide:
-                self.hide(app)
-            case .unavailable:
-                self.refreshWindowAccess()
-                self.actionNotice = "Couldn’t switch windows in \(app.localizedName ?? "this app")."
-                self.updateNotice()
-            case .raised, .inactive:
-                self.updateNotice()
+        cycleRequests[request] = Task { [weak self, windowAccess] in
+            defer { self?.cycleRequests[request] = nil }
+            let isCurrent = { [weak self] in
+                self?.windowCycler === cycler && self?.latestRequest == request &&
+                    NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
             }
+            let result = await WindowCycleResult.perform(
+                access: windowAccess, advance: { await cycler.advance() },
+                isCurrent: isCurrent, isTrusted: { AXIsProcessTrusted() }
+            )
+            guard let self, isCurrent() else { return }
+            switch result {
+            case .hide, .raised:
+                if self.windowAccess != .granted { self.windowAccess = .granted }
+                if result == .hide {
+                    self.hide(app)
+                    return
+                }
+            case .accessDenied, .deniedRead:
+                self.resetWindowCycle()
+                self.windowAccess = AXIsProcessTrusted() ? .blocked : .denied
+            case .unavailable, .interruptedRead:
+                self.refreshWindowAccess()
+                if !self.windowAccess.needsHelp {
+                    let name = app.localizedName ?? "this app"
+                    self.actionNotice = result == .interruptedRead
+                        ? "Couldn’t read windows in \(name). Try again when the app is ready."
+                        : "Couldn’t switch windows in \(name)."
+                }
+            case .inactive: break
+            }
+            self.updateNotice()
         }
     }
 

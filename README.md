@@ -66,11 +66,19 @@ Choose **Pause Shortcuts** to give the keys back to other apps while you type ac
 
 Window cycling is on by default for both Dock and manual shortcuts. Updates preserve your saved choice. Turn off **Cycle through application windows** in **QuickSwitch Settings → Automatic** if you prefer to hide the active app on every repeat press.
 
-QuickSwitch asks for Accessibility access the first time you open its settings if you haven’t already made a choice. You can grant access later in **System Settings → Privacy & Security → Accessibility**. QuickSwitch uses this permission to identify and raise the active app’s windows. It doesn’t read window titles or contents. Without permission, pressing again hides the active app.
+QuickSwitch asks for Accessibility access the first time you open its settings if you haven’t already made a choice. You can grant access later in **System Settings → Privacy & Security → Accessibility**. QuickSwitch uses this permission to identify and raise the active app’s windows. It doesn’t read window titles or contents.
+
+With cycling enabled, a repeat press leaves the app visible if QuickSwitch loses access or can’t identify its windows. Check the warning in QuickSwitch Settings. You can still switch between apps. Once access returns, the next shortcut can cycle windows again.
 
 For example, pin your browser immediately after Finder and open two separate browser windows. From another app, press **⌥1** to bring the browser forward, then tap **1** again while holding **⌥** to switch windows. Keep tapping to wrap around. A manual shortcut assigned to the browser works the same way.
 
 QuickSwitch cycles through standard windows the app exposes to macOS Accessibility. It skips minimized windows and leaves browser tabs alone. With one eligible window, pressing again still hides the app. Some apps and full-screen windows on other Spaces may limit which windows can come forward.
+
+### If window cycling stops
+
+Try **⌥E** with two separate Finder windows open and unminimized on the same desktop. If Finder cycles, check the other app’s windows. If several apps are affected, check **QuickSwitch Settings → Automatic** for a warning. The cycling switch controls your preference. macOS manages Accessibility access separately.
+
+If QuickSwitch is already enabled in **System Settings → Privacy & Security → Accessibility**, quit and reopen QuickSwitch first. If that fails, remove QuickSwitch from the Accessibility list, quit QuickSwitch, add the copy in **Applications** back to the list and reopen it.
 
 ### If Option types a symbol
 
@@ -93,6 +101,8 @@ The script builds both architectures, bundles the pinned Sparkle framework and s
 Run the bundled app to test login behavior. For a manual check, pin two apps and swap them, try a duplicate shortcut, quit and reopen with the menu icon hidden, then test your shortcuts after waking the Mac. Switch quickly between a Dock app and a manual shortcut. Check that only the latest icon remains and that you can type in the destination app while it is visible.
 
 Compare **Shortcuts** with the Dock, override a number key in Manual and click the updated entry. Pause, rearrange the Dock and check that typing the shortcut reaches the active app. Resume from Settings and confirm the new order. Disable the app icon preview and verify that the preference survives a relaunch.
+
+With two Finder windows and two windows of a pinned app open, test cycling before and after sleep using both shortcuts. Check that switching away during a slow request leaves the new app in front. Revoke Accessibility access and confirm repeated presses leave both apps visible with a warning in QuickSwitch. Restore access and check that cycling resumes without toggling the preference. Close one window and verify the single-window app still hides. Disable cycling and verify a repeat press hides an app with multiple windows.
 
 ## Release
 

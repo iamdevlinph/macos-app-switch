@@ -15,6 +15,8 @@ struct WindowCycle<Window> {
     }
 
     mutating func action(windows: [Window], isFocused: (Window) -> Bool) -> Action {
+        // An empty Accessibility response cannot confirm a single-window app.
+        guard !windows.isEmpty else { return .unavailable }
         // Use fresh handles. Closed and minimized windows drop out of the cycle.
         var current = order.compactMap { old in windows.first { same(old, $0) } }
         for window in windows where !current.contains(where: { same(window, $0) }) {
